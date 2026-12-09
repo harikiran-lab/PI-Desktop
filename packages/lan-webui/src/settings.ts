@@ -10,6 +10,7 @@ import {
   type ProviderPublic,
 } from "@pi-desktop/shared";
 import { LanError } from "./ports.js";
+import { createLanAgentSettings, type LanAgentSettingsDeps } from "./settings-agents.js";
 import type { LanHost } from "./workspace.js";
 
 /**
@@ -44,6 +45,8 @@ export type LanSettingsDeps = {
    * the Host does not accept Remote Hosts through this listener.
    */
   remotePairing?(): Promise<{ token: string; expiresAt: string }>;
+  /** Skills and subagents (`/v1/settings/skills`, `/v1/settings/subagents`). Absent: not offered. */
+  agents?: Pick<LanAgentSettingsDeps, "builtinSubagents">;
 };
 
 const MAX_MODELS = 64;
@@ -212,6 +215,13 @@ export function createLanSettings(deps: LanSettingsDeps): LanSettingsHandler {
     return row;
   }
 
+  const agents = deps.agents ? createLanAgentSettings({
+    getHost: deps.getHost,
+    ...deps.agents,
+    // A skill or subagent change alters the next launch, like a provider change.
+    changed: () => deps.providersChanged?.(),
+  }) : null;
+
   async function overview(transport: LanTransport) {
     const call = host();
     const [settings, shells] = await Promise.all([
@@ -228,6 +238,7 @@ export function createLanSettings(deps: LanSettingsDeps): LanSettingsHandler {
       modes: BUILTIN_MODES,
       permissionModes: GLOBAL_PERMISSION_MODES,
       remoteHosts: { available: Boolean(deps.remotePairing), path: RACP_WS_PATH },
+      agents: Boolean(agents),
     };
   }
 
@@ -372,6 +383,11 @@ export function createLanSettings(deps: LanSettingsDeps): LanSettingsHandler {
   return {
     async handle({ method, path, body, transport }) {
       const [, , resource, id, action] = path.split("/").filter(Boolean).map(decodeURIComponent); // ["v1","settings",...]
+      if (agents && (resource === "skills" || resource === "subagents")) {
+        const value = await agents.handle(method, [resource, id, action].filter((part): part is string => part !== undefined), body);
+        if (value !== undefined) return value;
+        throw new LanError(404, "NOT_FOUND");
+      }
       if (method === "GET") {
         if (!resource) return overview(transport);
         if (resource === "providers" && !id) return providers();

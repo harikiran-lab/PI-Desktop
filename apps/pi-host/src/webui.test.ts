@@ -87,7 +87,8 @@ describe("assets", () => {
     expect(typeof assets.get("/app.js")?.body).toBe("string");
     expect(assets.get("/mascot-dark.gif")?.body).toBeInstanceOf(Buffer);
     expect(typeof assets.get("/settings.js")?.body).toBe("string");
-    expect(assets.size).toBe(15);
+    expect(assets.size).toBe(16);
+    expect(typeof assets.get("/settings-agents.js")?.body).toBe("string");
   });
 
   it("fails startup when the assets are missing", async () => {

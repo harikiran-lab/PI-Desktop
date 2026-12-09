@@ -77,7 +77,9 @@
       desktopOnly: "Not available on a headless Host",
       desktopOnlyHint: "These Desktop settings control the Desktop machine itself: voice dictation, keep awake and screen sleep, window and tray options, macOS window translucency, and remote SSH hosts.",
       notYet: "Coming to the headless Host",
-      notYetHint: "Skills, MCP servers, subagents, modes, configuration sync, network, background-job continuation, prompt cache warming and scheduled runs are still managed on Desktop.",
+      notYetHint: "MCP servers, custom modes, configuration sync, network, background-job continuation, prompt cache warming and scheduled runs are still managed on Desktop. The skills Desktop itself ships (plugin development, image generation, inline visualization) rely on Desktop features.",
+      skills: "Skills",
+      subagents: "Subagents",
       connection: "Connection",
       transport_secure: "HTTPS",
       transport_loopback: "This machine (localhost)",
@@ -163,7 +165,9 @@
       desktopOnly: "无界面主机不提供",
       desktopOnlyHint: "这些桌面端设置控制桌面电脑本身：语音输入、保持唤醒与屏幕休眠、窗口和托盘选项、macOS 窗口透明效果以及远程 SSH 主机。",
       notYet: "即将支持无界面主机",
-      notYetHint: "技能、MCP 服务器、子智能体、模式、配置同步、网络、后台任务续接、提示缓存预热和定时运行暂时仍在桌面端管理。",
+      notYetHint: "MCP 服务器、自定义模式、配置同步、网络、后台任务续接、提示缓存预热和定时运行暂时仍在桌面端管理。桌面端自带的技能（插件开发、图像生成、内联可视化）依赖桌面端功能。",
+      skills: "技能",
+      subagents: "子智能体",
       connection: "连接",
       transport_secure: "HTTPS",
       transport_loopback: "本机（localhost）",
@@ -245,6 +249,8 @@
           navRow("#/settings/providers", "pair", t("providers")),
           navRow("#/settings/behavior", "tool", t("behavior")),
           navRow("#/settings/instructions", "pencil", t("instructions")),
+          overview.agents ? navRow("#/settings/skills", "pencil", t("skills")) : null,
+          overview.agents ? navRow("#/settings/subagents", "tool", t("subagents")) : null,
           overview.remoteHosts?.available ? navRow("#/settings/remote", "laptop", t("remote")) : null,
           navRow("#/settings/about", "laptop", t("about"), `${t("version")} ${overview.version}`),
         ]),
@@ -578,6 +584,23 @@
       ];
     }
 
+    // Skills and subagents live in their own script, loaded on first use.
+    let agentPagesLoad = null;
+    function agentPages() {
+      agentPagesLoad ??= new Promise((resolve, reject) => {
+        const build = () => window.createLanAgentPages({ deps, el, icon, field, select, toggle, group, navRow, fail });
+        if (window.createLanAgentPages) return resolve(build());
+        const script = el("script", { src: "/settings-agents.js" });
+        script.addEventListener("load", () => resolve(build()));
+        script.addEventListener("error", () => {
+          agentPagesLoad = null;
+          reject(Object.assign(new Error("settings-agents.js failed to load"), { code: "FAILED" }));
+        });
+        document.head.append(script);
+      });
+      return agentPagesLoad;
+    }
+
     return {
       title: () => t("settings"),
       /** Render `#/settings[/section[/id]]`; resolves to the show() result, or undefined when stale. */
@@ -588,6 +611,7 @@
           : section === "instructions" ? await renderInstructions()
           : section === "about" ? await renderAbout()
           : section === "remote" ? await renderRemote()
+          : section === "skills" || section === "subagents" ? await (await agentPages()).render(section, id)
           : await renderIndex();
         if (!isCurrent(token)) return undefined;
         const [view, ...nodes] = parts;
