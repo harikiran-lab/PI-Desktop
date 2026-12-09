@@ -63,7 +63,7 @@ const {
   remoteProjectCollapseKey,
 } = await import("../apps/desktop/src/lib/remote-project-catalog.ts");
 const { writeSidebarBackup, readSidebarBackup } =
-  await import("../apps/desktop/electron/main/sidebar-preferences.ts");
+  await import("../packages/lan-webui/src/sidebar-backup.ts");
 // Production attach path: session/attach with includeSnapshot — the exact
 // module behind IPC.invoke.sessionGet on the Main side.
 const { createRemoteHistory } =

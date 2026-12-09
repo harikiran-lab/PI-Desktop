@@ -432,8 +432,9 @@ is part of this product increment.
 
 ## 9. Implementation status (MVP)
 
-Code: `apps/desktop/electron/main/lan-webui/` (listener, pairing, scope checks,
-workspace edge, organization owner), `apps/desktop/resources/lan-webui/` (phone
+Code: `packages/lan-webui/` (listener, pairing, scope checks, workspace edge,
+organization owner), `apps/desktop/electron/main/lan-webui/` (Desktop service,
+IPC and asset adapter), `apps/desktop/resources/lan-webui/` (phone
 page), `apps/desktop/src/features/lan-webui/LanWebUiSection.tsx` (Desktop
 settings) and `apps/desktop/src/features/lan-webui/lan-catalog-sync.ts`
 (applies browser edits to the open Desktop sidebar without navigating).

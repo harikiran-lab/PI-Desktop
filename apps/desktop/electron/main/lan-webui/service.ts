@@ -5,12 +5,18 @@ import {
   type LanAdminView,
   type LanInterface,
 } from "@pi-desktop/shared";
-import { onLanAgentEvent } from "./agent-tap";
-import { getLanOrganization } from "./organization";
-import { LanError } from "./ports";
-import { createLanServer, type LanAsset } from "./server";
-import { createLanStateStore, type LanBinding, type LanSavedState } from "./state";
-import { createLanWorkspace, type LanWorkspaceDeps } from "./workspace";
+import {
+  createLanServer,
+  createLanStateStore,
+  createLanWorkspace,
+  getLanOrganization,
+  LanError,
+  onLanAgentEvent,
+  type LanAsset,
+  type LanBinding,
+  type LanSavedState,
+  type LanWorkspaceDeps,
+} from "@pi-desktop/lan-webui";
 
 const DEFAULT_PORT = 37180;
 

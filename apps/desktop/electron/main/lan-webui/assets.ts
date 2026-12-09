@@ -14,7 +14,7 @@ import mascotDark from "../../../src/assets/home-mascot-dark.gif?inline";
 import mascotLight from "../../../src/assets/home-mascot-light.gif?inline";
 import mascotStillDark from "../../../src/assets/home-mascot-still-dark.png?inline";
 import mascotStillLight from "../../../src/assets/home-mascot-still-light.png?inline";
-import type { LanAsset } from "./server";
+import type { LanAsset } from "@pi-desktop/lan-webui";
 
 /** Vite inlines binary files as data URLs; the page receives their bytes. */
 const bytes = (dataUrl: string) => Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");

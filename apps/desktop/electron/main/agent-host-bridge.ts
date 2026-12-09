@@ -31,7 +31,7 @@ import type {
   RacpPermissionMode,
 } from "@pi-desktop/shared";
 import { IPC, isGlobalPermissionMode } from "@pi-desktop/shared";
-import { publishLanAgentEvent } from "./lan-webui/agent-tap";
+import { publishLanAgentEvent } from "@pi-desktop/lan-webui";
 import { backgroundContinuationRequest } from "./runtime/background-continuations";
 import { modeContinuationRequest } from "./runtime/mode-runs";
 

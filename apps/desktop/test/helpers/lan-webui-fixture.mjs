@@ -4,8 +4,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 register(pathToFileURL(join(here, "ts-import-hooks.mjs")));
-const { createLanWorkspace } = await import("../../electron/main/lan-webui/workspace.ts");
-export const { createLanServer } = await import("../../electron/main/lan-webui/server.ts");
+const { createLanWorkspace } = await import("../../../../packages/lan-webui/src/workspace.ts");
+export const { createLanServer } = await import("../../../../packages/lan-webui/src/server.ts");
 
 /** Markdown, consecutive tool steps and unsafe content the page must defuse. */
 const richTranscript = [

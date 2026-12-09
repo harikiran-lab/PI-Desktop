@@ -1,5 +1,5 @@
 import type { LanCatalogChangedEvent, LanOrganizationPatch } from "@pi-desktop/shared";
-import { readSidebarBackup, writeSidebarBackup } from "../sidebar-preferences";
+import { readSidebarBackup, writeSidebarBackup } from "./sidebar-backup.js";
 
 export type LanProjectMeta = { name?: string; pinned?: boolean; archived?: boolean };
 export type LanSessionMeta = { pinned?: boolean; archived?: boolean; manualTitle?: boolean };

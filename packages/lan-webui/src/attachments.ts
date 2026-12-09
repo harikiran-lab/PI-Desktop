@@ -4,11 +4,26 @@ import {
   isSvgAttachment, probeImageDimensions,
   type AgentPromptAttachment, type LanAttachmentSummary,
 } from "@pi-desktop/shared";
-import { mimeTypeForPath } from "../composer-paste";
-import { LanError, type LanUpload } from "./ports";
+import { LanError, type LanUpload } from "./ports.js";
 
 const SAFE_SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const PASSIVE_EXTENSIONS = new Set([".txt", ".md", ".csv", ".tsv", ".json", ".log", ".pdf"]);
+// MIME for every extension `extensionFor` can produce; the same values the
+// Desktop composer assigns. Anything else is an opaque file reference.
+const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".txt": "text/plain",
+  ".csv": "text/csv",
+  ".json": "application/json",
+  ".pdf": "application/pdf",
+};
+
+function mimeTypeForPath(path: string): string {
+  return MIME_BY_EXTENSION[extname(path).toLowerCase()] ?? "application/octet-stream";
+}
 
 function extensionFor(file: LanUpload) {
   // Browser-supplied MIME cannot turn arbitrary bytes (including SVG) into

@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
-import { readSidebarBackup, writeSidebarBackup } from "../electron/main/sidebar-preferences.ts";
+import { readSidebarBackup, writeSidebarBackup } from "../../../packages/lan-webui/src/sidebar-backup.ts";
 import { register } from "node:module";
 register(new URL("./helpers/ts-import-hooks.mjs", import.meta.url));
 const { registerSidebarPreferencesIpc } = await import("../electron/main/ipc/sidebar-preferences-ipc.ts");

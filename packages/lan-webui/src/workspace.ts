@@ -18,13 +18,13 @@ import {
   type ToolPermissionRequest,
 } from "@pi-desktop/shared";
 import { PERMISSION_CEILING_UNAVAILABLE } from "@pi-desktop/host-runtime";
-import { projectLanAttachments, saveLanAttachmentBatch, type LanAttachmentBatch } from "./attachments";
-import { readLanModelOptions, type ReadCachedModels } from "./models";
-import { UPLOAD_MESSAGE_ID } from "./multipart";
-import type { LanMeta, LanOrganization } from "./organization";
-import { normalizeProjectKey } from "./organization";
-import { LanError, type LanChange, type LanRequest } from "./ports";
-import { findLanToolApproval, lanSubject, parseLanToolDecision } from "./tool-approvals";
+import { projectLanAttachments, saveLanAttachmentBatch, type LanAttachmentBatch } from "./attachments.js";
+import { readLanModelOptions, type ReadCachedModels } from "./models.js";
+import { UPLOAD_MESSAGE_ID } from "./multipart.js";
+import type { LanMeta, LanOrganization } from "./organization.js";
+import { normalizeProjectKey } from "./organization.js";
+import { LanError, type LanChange, type LanRequest } from "./ports.js";
+import { findLanToolApproval, lanSubject, parseLanToolDecision } from "./tool-approvals.js";
 
 export type LanHost = { call<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T> };
 export type LanBridge = {

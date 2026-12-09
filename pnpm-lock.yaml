@@ -254,6 +254,9 @@ importers:
       '@pi-desktop/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@pi-desktop/lan-webui':
+        specifier: workspace:*
+        version: link:../../packages/lan-webui
       '@pi-desktop/plugin-devkit':
         specifier: workspace:*
         version: link:../../packages/plugin-devkit
@@ -524,6 +527,25 @@ importers:
       vitest:
         specifier: ^4.1.11
         version: 4.1.11(@opentelemetry/api@1.9.0)(@types/node@24.13.3)(vite@7.3.6(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.0))
+
+  packages/lan-webui:
+    dependencies:
+      '@pi-desktop/agent-host':
+        specifier: workspace:*
+        version: link:../agent-host
+      '@pi-desktop/host-runtime':
+        specifier: workspace:*
+        version: link:../host-runtime
+      '@pi-desktop/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
+      '@types/node':
+        specifier: ^24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
 
   packages/plugin-devkit:
     dependencies:
