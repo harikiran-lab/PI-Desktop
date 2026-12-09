@@ -21,9 +21,14 @@ docker logs pi-webui | grep PAIRING_CODE      # PI_HOST_WEBUI_PAIRING_CODE {"cod
 docker exec pi-webui pi-host webui-code       # a fresh code at any time
 ```
 
+Prefer a username and password over pairing codes? See [Sign-in](#sign-in).
+
 1. Open `http://<machine IP>:8080` (or `http://localhost:8080` on the machine
    itself) and enter the six-digit code. Each browser pairs once; a code is
-   single-use and expires.
+   single-use and expires after 5 minutes, so if the one from the start-up log
+   has expired, run `pi-host webui-code` for a new one. On Unraid or
+   Portainer, the code is in the container's log view and the command runs
+   in its console.
 2. Open **Settings → Providers & models**, add a provider with its API key
    and models, and start a conversation.
 
@@ -33,8 +38,29 @@ That is the whole setup: no origin list and no providers file.
 
 ## Authentication and origins
 
-Pairing is always required, and there is no way to turn it off. The WebUI
-listens on `0.0.0.0` inside the container and answers the machine's IP
+### Sign-in
+
+By default each browser pairs once with a six-digit code from the log. To use
+a username and password instead, set both:
+
+```sh
+-e PI_HOST_WEBUI_USERNAME=hari -e PI_HOST_WEBUI_PASSWORD='a long passphrase'
+```
+
+`PI_HOST_WEBUI_PASSWORD_FILE` reads the password from a file instead (a Docker
+secret). The password needs at least 8 characters. After 5 wrong attempts,
+sign-in pauses for a minute. Over plain HTTP the password crosses the network
+unencrypted, so use HTTPS when the Host is reachable beyond your own LAN.
+
+Behind a proxy that already authenticates users (SSO such as Authelia,
+Authentik or Cloudflare Access), set `PI_HOST_WEBUI_AUTH=off` to skip the
+sign-in screen. Anyone who reaches the port then has full access, so publish
+it only to that proxy (for example on an internal Docker network, or
+`-p 127.0.0.1:8080:8080`), never to the LAN or the internet.
+
+### Origins
+
+The WebUI listens on `0.0.0.0` inside the container and answers the machine's IP
 addresses and `localhost` on any published port without configuration. A
 request that names the WebUI by a DNS name is rejected unless that origin is
 listed in `PI_HOST_WEBUI_ORIGINS`, which blocks DNS rebinding.
@@ -56,6 +82,10 @@ Do not publish the port to the internet without a TLS proxy in front of it.
 | `PI_HOST_WEBUI_ORIGINS` | (none) | Extra browser origins by DNS name (hostname, HTTPS proxy), comma-separated |
 | `PI_HOST_WEBUI_SETTINGS` | on | `0` hides the browser Settings pages |
 | `PI_HOST_WEBUI_REMOTE_HOSTS` | on | `0` refuses PI Desktop Remote Hosts on the WebUI port |
+| `PI_HOST_WEBUI_USERNAME` | (none) | Sign-in name; with a password, replaces pairing codes |
+| `PI_HOST_WEBUI_PASSWORD` | (none) | Sign-in password, at least 8 characters |
+| `PI_HOST_WEBUI_PASSWORD_FILE` | (none) | Read the password from this file instead |
+| `PI_HOST_WEBUI_AUTH` | (auto) | `off` disables sign-in (behind an SSO proxy only); `pairing` forces codes |
 | `PI_HOST_WEBUI_PORT` | `8080` | Port inside the container |
 | `PI_HOST_WEBUI_BIND` | `0.0.0.0` | Bind address inside the container |
 | `PI_HOST_PROJECTS_ROOT` | `/workspace` | Each direct subfolder is registered as a project at start |
@@ -86,7 +116,8 @@ LAN address the page refuses it, because the key would cross the network
 unencrypted. Everything else in Settings works over plain HTTP.
 
 Settings also covers the default model, agent behavior (default mode,
-permissions, command shell, retries, code mode) and global instructions.
+permissions, command shell, retries, code mode), global instructions, skills
+and subagents.
 
 ### Providers file (optional)
 

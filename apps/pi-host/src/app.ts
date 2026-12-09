@@ -297,6 +297,7 @@ export async function startPiHost(config: PiHostConfig, options: { log?: HostLog
         port: config.webui.port,
         trustedOrigins: config.webui.trustedOrigins,
         settings: config.webui.settings,
+        auth: config.webui.auth,
         assetsDir: webuiAssets,
         ...(config.webui.remoteHosts
           ? { remoteHosts: { racpPort: binding.address.port, issuePairingToken: () => authenticator.issuePairingToken(config.pairingLifetimeMs) } }

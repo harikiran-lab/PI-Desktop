@@ -54,6 +54,21 @@ UI.
    keep the rebinding guard, and a port-mapped container works with no origin
    list. Origins are now needed only for DNS names. Desktop does not enable
    this.
+   *Amended (owner request, 2026-12-09):* pi-host offers two more sign-in
+   modes, chosen by its owner through the environment. **Password**
+   (`PI_HOST_WEBUI_USERNAME` + `PI_HOST_WEBUI_PASSWORD` or `_PASSWORD_FILE`,
+   at least 8 characters): `POST /login` issues the same device cookie as
+   pairing; credentials are compared as SHA-256 digests in constant time;
+   5 failures lock every login for a minute (per Host, since a proxy hides
+   addresses); a full device list evicts the least recently active sign-in.
+   No pairing code is printed, though `pi-host webui-code` still works for the
+   owner. **Open** (`PI_HOST_WEBUI_AUTH=off`): no sign-in; every admitted
+   request acts as one in-memory device. It exists for a Host reachable only
+   through an authenticating proxy (SSO); Host/Origin, CSRF and CSP checks
+   still apply, the Host logs a warning at start, and the owner is
+   responsible for not publishing the port beyond that proxy. A public
+   `GET /auth` tells the page which screen to show; Desktop passes no access
+   option, answers no `/auth` or `/login`, and keeps pairing only.
 5. **Remote principals keep the permission ceiling.** Every WebUI turn is
    admitted as a LAN principal, so host-core enforces the per-turn ceiling
    exactly as for Desktop-hosted LAN turns.
@@ -81,6 +96,10 @@ UI.
      `/v1/me` advertises it.
    Further Desktop settings (skills, MCP, subagents, modes, config sync,
    network, appearance) follow the same pattern in later changes.
+   *Extended (2026-12-09):* skills and subagents use the existing `skills.*`
+   (global level) and `agents.*` RPCs, also only when the host passes them
+   (`createLanSettings({ agents })`). MCP servers and custom modes are owned
+   by Electron main and need a headless runner before they can be offered.
 8. **Desktop Remote Hosts through the WebUI port.** A container usually
    publishes only the WebUI port, while pi-host's RACP listener binds
    loopback. The pi-host WebUI listener therefore forwards RACP-WS upgrades
@@ -113,6 +132,10 @@ UI.
   become no-ops on pi-host, and the spec has to say so.
 - A container starts with only `docker compose up`: no origin list and no
   providers file; providers are added in the browser over HTTPS or localhost.
+- With password sign-in the password crosses the network as typed; over
+  plain HTTP that means in clear text, so the docs recommend HTTPS beyond a
+  trusted LAN. With sign-in off, anyone who reaches the port has full access,
+  including Settings and Remote Host pairing.
 - Settings that control the Desktop machine itself (voice dictation, keep
   awake, window/tray/macOS options, remote SSH hosts) are not offered headless.
 - The same container can be added to PI Desktop as a Remote Host, so its

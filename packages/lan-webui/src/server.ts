@@ -8,6 +8,9 @@ import type { LanSettingsHandler, LanTransport } from "./settings.js";
 import { LABEL_MAX, MAX_DEVICES, type LanPairedDevice } from "./state.js";
 
 export type LanAsset = { type: string; body: string | Uint8Array };
+export type LanAccess =
+  | { mode: "password"; verify(username: string, password: string): boolean }
+  | { mode: "open" };
 export type LanServerHandler = {
   handle(request: LanRequest, key: string | null): Promise<unknown>;
   subscribe(listener: (change: LanChange) => void): () => void;
@@ -16,6 +19,9 @@ export type LanServerHandler = {
 
 const CODE_TTL_MS = 5 * 60_000;
 const CODE_ATTEMPTS = 5;
+/** Failed logins allowed per window before every login is refused for the rest of it. */
+const LOGIN_ATTEMPTS = 5;
+const LOGIN_WINDOW_MS = 60_000;
 const COOKIE_TTL_SECONDS = 30 * 24 * 60 * 60;
 const MAX_BODY = 300 * 1024;
 const MAX_IDEMPOTENT = 200;
@@ -161,6 +167,12 @@ export function createLanServer(options: {
    * (security §5.1). Absent: every upgrade is refused, as before.
    */
   racpUpgrade?: (request: IncomingMessage, socket: Socket, head: Buffer) => void;
+  /**
+   * How a browser gets in. Absent (Desktop): one-time pairing codes only.
+   * `password`: a login form checked by `verify`. `open`: no sign-in at all,
+   * for a Host reachable only through an authenticating proxy (SSO).
+   */
+  access?: LanAccess;
 }) {
   const now = options.now ?? Date.now;
   const trusted = (options.trustedOrigins ?? []).map(parseLanTrustedOrigin);
@@ -170,6 +182,12 @@ export function createLanServer(options: {
   let host = "";
   let uploadsInFlight = 0;
   let code: { value: string; expiresAt: number; attempts: number } | null = null;
+  let loginFailures: { count: number; since: number } = { count: 0, since: 0 };
+  // Open access: every admitted request acts as this one in-memory device.
+  const openToken = options.access?.mode === "open" ? secret() : null;
+  const openDevice: Device | null = openToken
+    ? liveDevice({ id: "open", label: "Open access", lastActiveAt: now(), tokenHash: tokenHash(openToken), expiresAt: Number.MAX_SAFE_INTEGER })
+    : null;
   const devices = new Map<string, Device>();
   for (const paired of options.pairings?.devices ?? []) {
     if (paired.expiresAt > now()) devices.set(paired.id, liveDevice(paired));
@@ -181,6 +199,7 @@ export function createLanServer(options: {
   const changed = () => options.onChange?.();
 
   const deviceFor = (request: IncomingMessage): { device: Device; token: string } | null => {
+    if (openDevice && openToken) return { device: openDevice, token: openToken };
     const token = cookies(request).get(SESSION_COOKIE);
     if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
     pruneExpired();
@@ -192,6 +211,7 @@ export function createLanServer(options: {
   };
 
   function requireDevice(device: Device) {
+    if (device === openDevice) return;
     if (devices.get(device.id) !== device || device.expiresAt <= now()) throw new LanError(401, "UNAUTHORIZED");
   }
 
@@ -215,6 +235,9 @@ export function createLanServer(options: {
   const secureCookie = (request: IncomingMessage) => matchedOrigin.get(request)?.secure === true;
   const transport = (request: IncomingMessage): LanTransport =>
     secureCookie(request) ? "secure" : isLanLoopbackHost(request.headers.host ?? "") ? "loopback" : "plain";
+
+  /** Devices that may hold event streams: the paired ones, plus open access. */
+  const listening = (): Device[] => (openDevice ? [...devices.values(), openDevice] : [...devices.values()]);
 
   function closeStreams(device: Device) {
     for (const stream of device.streams) stream.end();
@@ -263,18 +286,52 @@ export function createLanServer(options: {
     }
     pruneExpired();
     if (devices.size >= MAX_DEVICES) throw new LanError(429, "RATE_LIMITED");
-
     // Save before consuming the code or issuing the cookie, without an async gap.
+    issueDevice(request, response, label, () => {
+      code = null;
+    });
+  }
+
+  function issueDevice(request: IncomingMessage, response: ServerResponse, label: string, beforeSet: () => void = () => undefined) {
     const token = secret();
     const lastActiveAt = now();
     const device = liveDevice({
       id: randomUUID(), label, lastActiveAt, tokenHash: tokenHash(token), expiresAt: lastActiveAt + COOKIE_TTL_SECONDS * 1000,
     });
     saveDevices([...devices.values(), device]);
-    code = null;
+    beforeSet();
     devices.set(device.id, device);
     changed();
     sendJson(response, 200, { state: "paired" }, { "Set-Cookie": cookie(SESSION_COOKIE, token, COOKIE_TTL_SECONDS, secureCookie(request)) });
+  }
+
+  /**
+   * Username and password sign-in. Failures are counted for the whole Host,
+   * not per address (a proxy hides addresses), and lock every login for the
+   * rest of the window. A full device list drops the least recently active
+   * sign-in instead of refusing, since each browser signs in on its own.
+   */
+  async function login(request: IncomingMessage, response: ServerResponse) {
+    const access = options.access;
+    if (access?.mode !== "password") throw new LanError(404, "NOT_FOUND");
+    const body = await readBody(request);
+    const time = now();
+    if (time - loginFailures.since >= LOGIN_WINDOW_MS) loginFailures = { count: 0, since: time };
+    if (loginFailures.count >= LOGIN_ATTEMPTS) throw new LanError(429, "RATE_LIMITED");
+    const username = typeof body.username === "string" ? body.username : "";
+    const password = typeof body.password === "string" ? body.password : "";
+    if (username.length > 256 || password.length > 1024 || !access.verify(username, password)) {
+      loginFailures.count += 1;
+      throw new LanError(403, "LOGIN_FAILED");
+    }
+    const label = (typeof body.label === "string" ? body.label.trim() : "").slice(0, LABEL_MAX) || "Browser";
+    pruneExpired();
+    while (devices.size >= MAX_DEVICES) {
+      const oldest = [...devices.values()].sort((a, b) => a.lastActiveAt - b.lastActiveAt)[0];
+      if (!oldest) break;
+      removeDevice(oldest);
+    }
+    issueDevice(request, response, label);
   }
 
   function events(device: Device, request: IncomingMessage, response: ServerResponse, sessionFilter: string | null) {
@@ -293,11 +350,11 @@ export function createLanServer(options: {
   }
 
   async function broadcast(change: LanChange) {
-    if (![...devices.values()].some((device) => device.streams.size)) return;
+    if (!listening().some((device) => device.streams.size)) return;
     const reveal = change.sessionId && await options.handler.mayReveal(change.sessionId).catch(() => false);
     pruneExpired();
     const data = reveal ? { sessionId: change.sessionId } : {};
-    for (const device of devices.values()) {
+    for (const device of listening()) {
       for (const stream of device.streams) {
         const filter = (stream as ServerResponse & { lanSession?: string | null }).lanSession ?? null;
         if (filter && change.sessionId !== filter) continue;
@@ -318,6 +375,7 @@ export function createLanServer(options: {
       const access = { deviceId: device.id, projectScope: "all-local", temporary: true, chat: true, organize: true };
       return sendJson(response, 200, {
         csrf: csrfFor(token), access, label: device.label,
+        ...(options.access ? { auth: options.access.mode } : {}),
         ...(options.settings ? { settings: { transport: transport(request) } } : {}),
       });
     }
@@ -326,6 +384,7 @@ export function createLanServer(options: {
       if (!sameSecret(csrfFor(token), csrf)) throw new LanError(403, "CSRF");
     }
     if (url.pathname === "/v1/logout" && method === "POST") {
+      if (device === openDevice) return sendJson(response, 200, { ok: true });
       removeDevice(device);
       return sendJson(response, 200, { ok: true }, { "Set-Cookie": cookie(SESSION_COOKIE, "", 0, secureCookie(request)) });
     }
@@ -424,6 +483,9 @@ export function createLanServer(options: {
       }
     }
     if (url.pathname === "/pair" && request.method === "POST") return pair(request, response);
+    if (url.pathname === "/login" && request.method === "POST") return login(request, response);
+    // Which sign-in screen to show; Desktop (no access option) keeps pairing only.
+    if (url.pathname === "/auth" && request.method === "GET" && options.access) return sendJson(response, 200, { mode: options.access.mode });
     // Older pages poll this route after pairing. It only checks the live cookie now.
     if (url.pathname === "/pair/status" && request.method === "GET") {
       if (!deviceFor(request)) throw new LanError(401, "UNAUTHORIZED");
@@ -486,7 +548,7 @@ export function createLanServer(options: {
       unsubscribe = options.handler.subscribe((change) => void broadcast(change));
       heartbeat = setInterval(() => {
         pruneExpired();
-        for (const device of devices.values()) for (const stream of device.streams) stream.write(": ping\n\n");
+        for (const device of listening()) for (const stream of device.streams) stream.write(": ping\n\n");
       }, HEARTBEAT_MS);
       heartbeat.unref?.();
       return { address, port: boundPort };
@@ -500,7 +562,7 @@ export function createLanServer(options: {
       unsubscribe = null;
       if (heartbeat) clearInterval(heartbeat);
       heartbeat = null;
-      for (const device of devices.values()) closeStreams(device);
+      for (const device of listening()) closeStreams(device);
       devices.clear();
       code = null;
       host = "";

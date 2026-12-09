@@ -240,7 +240,8 @@
     go: (hash) => go(hash),
     projectHash: (projectId) => projectHash(projectId),
     sessionHash: (sessionId) => `#/s/${enc(sessionId)}`,
-    onSignOut: (opener) => openSheet(t("signOutConfirm"), [{ icon: "logout", label: t("signOut"), danger: true, run: signOut }], opener),
+    canSignOut: () => state.me?.auth !== "open",
+    onSignOut: (opener) => openSheet(t(state.me?.auth === "password" ? "signOutConfirmLogin" : "signOutConfirm"), [{ icon: "logout", label: t("signOut"), danger: true, run: signOut }], opener),
     menu: (kind, item, title, opener) => openSheet(title, organizeActions(kind, item), opener),
     device: () => state.me?.label ?? "",
     settings: () => (state.me?.settings ? "#/settings" : null),
@@ -1180,7 +1181,60 @@
     return value;
   }
 
+  /**
+   * The sign-in screen. A headless Host may use a password (`/auth` says so);
+   * Desktop answers no `/auth` and keeps the pairing code. A pairing link's
+   * code always opens the pairing form.
+   */
+  let authMode = null;
   function showPair(message, prefill = "") {
+    authMode ??= fetch("/auth", { credentials: "same-origin", cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body) => body?.mode || "pairing", () => "pairing");
+    void authMode.then((mode) => (mode === "password" && !prefill ? showLogin(message) : showPairCode(message, prefill)));
+  }
+
+  function showLogin(message) {
+    rail.disable();
+    attachmentDraft.clear();
+    modelPicker.dismiss();
+    closeEvents();
+    setOffline(false);
+    const username = el("input", { id: "login-user", autocomplete: "username", autocapitalize: "off", spellcheck: "false", maxlength: "256", required: true });
+    const password = el("input", { id: "login-password", type: "password", autocomplete: "current-password", maxlength: "1024", required: true, "aria-describedby": "login-status" });
+    const status = el("p", { id: "login-status", class: "pair-status", role: "status", text: message || "" });
+    const submit = el("button", { type: "submit", class: "primary", text: t("signIn") });
+    const form = el("form", { class: "pair" }, [
+      // Only a headless Host signs in with a password, and it serves the logo.
+      el("img", { class: "login-logo", src: "/logo.png", alt: "", width: "72", height: "72" }),
+      el("h1", { text: t("signInTitle") }),
+      location.protocol === "https:" || /^(localhost|127\.|\[::1\])/.test(location.hostname) ? null : el("p", { class: "pair-hint", text: t("signInPlain") }),
+      el("label", { for: "login-user", text: t("username") }), username,
+      el("label", { for: "login-password", text: t("password") }), password,
+      submit, status,
+    ]);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      submit.disabled = true;
+      status.textContent = t("pairConnecting");
+      try {
+        const label = /iPhone|iPad|Android/.exec(navigator.userAgent)?.[0] || "Browser";
+        await api("POST", "/login", { username: username.value, password: password.value, label });
+        password.value = "";
+        await start("", true);
+      } catch (error) {
+        submit.disabled = false;
+        const codeName = error instanceof ApiError ? error.code : "FAILED";
+        status.textContent = codeName === "LOGIN_FAILED" ? t("signInFailed") : codeName === "RATE_LIMITED" ? t("signInLocked") : errorText(codeName);
+        password.select();
+      }
+    });
+    show("pair", form);
+    username.focus();
+  }
+
+  function showPairCode(message, prefill = "") {
     rail.disable();
     attachmentDraft.clear();
     modelPicker.dismiss();
@@ -1196,7 +1250,8 @@
     const form = el("form", { class: "pair" }, [
       icon("pair", "lg"),
       el("h1", { text: t("pairTitle") }),
-      el("p", { class: "pair-hint", text: t("pairHint") }),
+      // A headless Host (pi-host, Docker) has no Desktop Settings to open.
+      el("p", { class: "pair-hint", text: t(document.querySelector('meta[name="pi-pairing"]')?.content === "host-log" ? "pairHintHost" : "pairHint") }),
       el("label", { for: "pair-code", text: t("codeLabel") }), code,
       el("label", { for: "pair-label", text: t("deviceLabel") }), label,
       submit, status,

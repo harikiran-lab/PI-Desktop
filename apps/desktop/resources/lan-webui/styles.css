@@ -1797,6 +1797,12 @@ main:has(> .fab)::after {
   margin-bottom: 22px;
   color: var(--ds-text-secondary);
 }
+.pair > .login-logo {
+  align-self: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 18px;
+}
 .pair h1 {
   font-size: var(--text-2xl);
   font-weight: var(--font-weight-strong);
@@ -2745,4 +2751,21 @@ textarea.instructions {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+.row-switch {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 8px;
+}
+.tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 4px 16px;
+}
+fieldset.field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }

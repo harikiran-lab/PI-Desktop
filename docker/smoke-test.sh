@@ -6,9 +6,10 @@
 # Starts the image with a published port, checks the bundle, the non-root
 # user, owner-only /data, the served page, the Host guard, that the API needs
 # pairing, pairing with the logged code, browser Settings, the Remote Hosts
-# forward, `pi-host remote-pair`, `pi-host webui-code`, and that what Settings
-# saves under HOME survives recreating the container. No origin list or
-# providers file is given: the zero-configuration start is what is under test.
+# forward, `pi-host remote-pair`, `pi-host webui-code`, that what Settings
+# saves under HOME survives recreating the container, and a second start with
+# username and password sign-in. No origin list or providers file is given:
+# the zero-configuration start is what is under test.
 set -eu
 
 tag="${IMAGE_TAG:?set IMAGE_TAG to the image to test}"
@@ -97,4 +98,29 @@ docker stop -t 20 "$name" >/dev/null
 # A recreated container (an image update) sees what Settings saved under HOME.
 docker run --rm --volumes-from "$name" "$tag" cat /data/home/.pi/agent/AGENTS.md | grep -q SMOKE_INSTRUCTIONS \
   || fail "global instructions lost when the container is recreated"
-echo "PASS docker smoke: bundle, non-root, /data 0700, page, Host guard, zero-config origins, pairing, projects, Settings, Remote Hosts, webui-code, clean stop, HOME persists"
+
+# Username and password sign-in from the environment, on a fresh volume.
+login_name="$name-login"
+login_origin="http://127.0.0.1:$((port + 1))"
+docker run -d --name "$login_name" -p "127.0.0.1:$((port + 1)):8080" \
+  -e PI_HOST_WEBUI_USERNAME=smoke -e PI_HOST_WEBUI_PASSWORD=smoke-password \
+  --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp \
+  "$tag" >/dev/null
+# Keep the exit status for cleanup(), which reports and propagates it.
+trap 'st=$?; docker rm -f "$login_name" >/dev/null 2>&1 || true; (exit "$st"); cleanup' EXIT
+for _ in $(seq 1 60); do
+  docker logs "$login_name" 2>/dev/null | grep -q '^PI_HOST_WEBUI_READY .*"auth":"password"' && break
+  sleep 1
+done
+docker logs "$login_name" 2>/dev/null | grep -q '^PI_HOST_WEBUI_READY .*"auth":"password"' || fail "password sign-in not reported"
+! docker logs "$login_name" 2>/dev/null | grep -q '^PI_HOST_WEBUI_PAIRING_CODE' || fail "pairing code printed in password mode"
+curl -fsS "$login_origin/auth" | grep -q '"mode":"password"' || fail "/auth does not report password sign-in"
+curl -fsS "$login_origin/logo.png" -o /dev/null || fail "logo not served"
+[ "$(status -X POST -H 'Content-Type: application/json' --data '{"username":"smoke","password":"wrong-password"}' "$login_origin/login")" = 403 ] \
+  || fail "wrong password accepted"
+[ "$(status -c "$jar" -X POST -H 'Content-Type: application/json' --data '{"username":"smoke","password":"smoke-password"}' "$login_origin/login")" = 200 ] \
+  || fail "sign-in with the configured password failed"
+[ "$(status -b "$jar" "$login_origin/v1/me")" = 200 ] || fail "signed-in cookie rejected"
+docker rm -f "$login_name" >/dev/null
+
+echo "PASS docker smoke: bundle, non-root, /data 0700, page, Host guard, zero-config origins, pairing, projects, Settings, Remote Hosts, webui-code, password sign-in, clean stop, HOME persists"

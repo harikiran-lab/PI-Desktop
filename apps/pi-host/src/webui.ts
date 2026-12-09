@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -11,6 +12,7 @@ import {
   createLanStateStore,
   createLanWorkspace,
   getLanOrganization,
+  type LanAccess,
   type LanAsset,
   type LanBridge,
   type LanHost,
@@ -20,6 +22,7 @@ import type { AgentEventEnvelope, PendingInteractiveRequests, ToolPermissionRequ
 
 import type { HostLogger } from "./logger.js";
 import { forwardRacpUpgrade } from "./racp-forward.js";
+import type { WebUiAuth } from "./config.js";
 
 /** The owner principal for edge operations the Host performs on its own behalf. */
 const WEBUI_OWNER: Principal = { subject: "pi-host-webui", roles: ["owner"], pairedDevice: true };
@@ -47,7 +50,9 @@ const ASSET_TYPES: ReadonlyArray<readonly [string, string]> = [
   ["rail.js", "text/javascript; charset=utf-8"],
   ["compose.js", "text/javascript; charset=utf-8"],
   ["settings.js", "text/javascript; charset=utf-8"],
+  ["settings-agents.js", "text/javascript; charset=utf-8"],
   ["styles.css", "text/css; charset=utf-8"],
+  ["logo.png", "image/png"],
   ["mascot-dark.gif", "image/gif"],
   ["mascot-light.gif", "image/gif"],
   ["mascot-still-dark.png", "image/png"],
@@ -65,11 +70,22 @@ export function webUiAssetCandidates(root = dirname(fileURLToPath(import.meta.ur
 }
 
 /** Read every page asset once; a missing file fails startup instead of serving a broken page. */
+/**
+ * Marks the page as served by a headless Host, so the pairing screen points
+ * to the Host's log and `pi-host webui-code` instead of Desktop's Settings.
+ */
+export const HEADLESS_PAIRING_META = '<meta name="pi-pairing" content="host-log" />';
+
 export async function loadWebUiAssets(dir: string): Promise<ReadonlyMap<string, LanAsset>> {
   const assets = new Map<string, LanAsset>();
   for (const [name, type] of ASSET_TYPES) {
     const body = await readFile(join(dir, name));
-    assets.set(`/${name}`, { type, body: type.startsWith("image/") ? body : body.toString("utf8") });
+    let text = type.startsWith("image/") ? null : body.toString("utf8");
+    if (name === "index.html" && text !== null) {
+      if (!text.includes("</head>")) throw Object.assign(new Error("LAN WebUI index.html has no </head>"), { errorCode: "HOST_BOOTSTRAP_FAILED" });
+      text = text.replace("</head>", `    ${HEADLESS_PAIRING_META}\n  </head>`);
+    }
+    assets.set(`/${name}`, { type, body: text ?? body });
   }
   return assets;
 }
@@ -88,6 +104,8 @@ export type PiHostWebUiOptions = {
   trustedOrigins: readonly string[];
   /** Serve the browser Settings API; off with `--webui-settings off`. */
   settings?: boolean;
+  /** Browser sign-in; pairing codes when absent. */
+  auth?: WebUiAuth;
   /**
    * Let Desktop Remote Hosts reach the loopback RACP listener through this
    * port (HTTPS or loopback only); off with `--webui-remote-hosts off`.
@@ -106,11 +124,39 @@ export type PiHostWebUiOptions = {
 
 export type PiHostWebUi = {
   origin: string;
+  /** Pairing codes are printed only in `pairing` mode. */
+  authMode: WebUiAuth["mode"];
   address: { host: string; port: number };
   issueCode(): { value: string; expiresAt: number };
   ingest(envelope: AgentEventEnvelope): void;
   stop(): Promise<void>;
 };
+
+/** Compare fixed-length digests so neither length nor content leaks through timing. */
+function sameCredential(expected: string, supplied: string): boolean {
+  const digest = (value: string) => createHash("sha256").update(value, "utf8").digest();
+  return timingSafeEqual(digest(expected), digest(supplied));
+}
+
+export function webUiAccess(auth: WebUiAuth): LanAccess | undefined {
+  if (auth.mode === "open") return { mode: "open" };
+  if (auth.mode !== "password") return undefined;
+  const { username, password } = auth;
+  // Both are checked every time, so a wrong username costs the same as a wrong password.
+  return { mode: "password", verify: (user, pass) => [sameCredential(username, user), sameCredential(password, pass)].every(Boolean) };
+}
+
+/** The subagents the agent runtime ships, for their on/off switch in Settings. */
+async function shippedSubagents(log: HostLogger): Promise<Array<{ name: string; description: string }>> {
+  try {
+    const { loadSubagentDefinitions } = await import("@pi-desktop/agent-runtime");
+    const { builtins } = await loadSubagentDefinitions(null, { userDocuments: [] });
+    return builtins.map(({ name, description }) => ({ name, description }));
+  } catch (error) {
+    log("warn", "builtin subagents unavailable", { error: String(error) });
+    return [];
+  }
+}
 
 /** The global AGENTS.md every session reads, as Desktop's Instructions page edits it. */
 async function globalInstructions(path?: string) {
@@ -260,6 +306,8 @@ export async function startPiHostWebUi(options: PiHostWebUiOptions): Promise<PiH
     notifyDesktop: () => undefined,
   });
 
+  // The shipped subagents are fixed for this build; their switch lives in host-core.
+  const builtinSubagents = options.settings === false ? [] : await shippedSubagents(log);
   const settings = options.settings === false ? undefined : createLanSettings({
     getHost: options.getHost,
     instructions: await globalInstructions(options.globalInstructionsPath),
@@ -267,6 +315,7 @@ export async function startPiHostWebUi(options: PiHostWebUiOptions): Promise<PiH
       await options.getSidecar()?.call("agent.invalidateCacheWarming", providerId ? { providerId } : {}).catch(() => undefined);
     },
     ...(options.remoteHosts ? { remotePairing: options.remoteHosts.issuePairingToken } : {}),
+    agents: { builtinSubagents: () => builtinSubagents },
   });
 
   const store = createLanStateStore(options.dataDir);
@@ -285,10 +334,13 @@ export async function startPiHostWebUi(options: PiHostWebUiOptions): Promise<PiH
     store.write(state);
     saved = state;
   };
+  const auth: WebUiAuth = options.auth ?? { mode: "pairing" };
+  const access = webUiAccess(auth);
   const server = createLanServer({
     handler: workspace,
     assets,
     trustedOrigins: options.trustedOrigins,
+    ...(access ? { access } : {}),
     // A container is reached through a port mapping: answer its IP and localhost.
     acceptAddressHosts: true,
     ...(settings ? { settings } : {}),
@@ -304,11 +356,15 @@ export async function startPiHostWebUi(options: PiHostWebUiOptions): Promise<PiH
     workspace.dispose();
     throw error;
   }
-  log("info", "lan webui started", { host: bound.address, port: bound.port, trustedOrigins: options.trustedOrigins.length });
+  log("info", "lan webui started", { host: bound.address, port: bound.port, trustedOrigins: options.trustedOrigins.length, auth: auth.mode });
+  if (auth.mode === "open") {
+    log("warn", "lan webui sign-in is off: anyone who reaches this port has full access; expose it only through an authenticating proxy");
+  }
 
   return {
     origin: server.origin() ?? `http://${bound.address}:${bound.port}`,
     address: { host: bound.address, port: bound.port },
+    authMode: auth.mode,
     issueCode: () => server.issueCode(),
     ingest(envelope) {
       try {

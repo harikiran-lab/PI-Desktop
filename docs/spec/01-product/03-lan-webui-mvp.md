@@ -439,11 +439,28 @@ for an always-on machine or container
 - Off unless `--webui` (`PI_HOST_WEBUI=1`). Binds `--webui-host`
   (`PI_HOST_WEBUI_BIND`, default `127.0.0.1`) and `--webui-port`
   (`PI_HOST_WEBUI_PORT`, default 8080).
-- Every API call needs a paired device, exactly as on Desktop; there is no
-  unauthenticated mode on any address. The Host prints
-  `PI_HOST_WEBUI_READY {origin,host,port}` and
-  `PI_HOST_WEBUI_PAIRING_CODE {code,expiresAt}` on start; `pi-host webui-code`
-  issues a fresh code through the owner-only admin socket.
+- Sign-in (`--webui-auth`, `PI_HOST_WEBUI_AUTH`):
+  - **pairing** (default): every API call needs a paired device, exactly as
+    on Desktop. The Host prints `PI_HOST_WEBUI_PAIRING_CODE {code,expiresAt}`
+    on start; `pi-host webui-code` issues a fresh code through the owner-only
+    admin socket. pi-host marks the page with
+    `<meta name="pi-pairing" content="host-log">`, and the pairing screen then
+    points to the Host log and `pi-host webui-code` instead of Desktop's
+    Settings → System → LAN WebUI.
+  - **password**, chosen when `PI_HOST_WEBUI_USERNAME` and
+    `PI_HOST_WEBUI_PASSWORD` (or `PI_HOST_WEBUI_PASSWORD_FILE`) are set:
+    the page shows a sign-in form with the app logo; `POST /login
+    {username,password,label}` issues the device cookie. Wrong credentials
+    answer `403 LOGIN_FAILED`; after 5 failures within a minute every login
+    answers `429 RATE_LIMITED` until the minute ends. A full device list
+    drops the least recently active sign-in. The password must be at least 8
+    characters, and one of the pair alone fails start-up.
+  - **off**: no sign-in; `/v1/me` answers every admitted request as one
+    shared device and sign-out is hidden. Only for a Host reachable solely
+    through an authenticating proxy (SSO); the Host logs a warning.
+  - `GET /auth` (no credentials) answers `{mode}` so the page picks the
+    screen; Desktop answers `404` and the page keeps pairing.
+  - `PI_HOST_WEBUI_READY {origin,host,port,auth}` reports the mode.
 - Besides the bound address, the Host answers any `Host` that is an IP
   literal or `localhost` with any port (`http://192.168.1.10:8080`,
   `http://localhost:8080`), so a port mapping needs no configuration. A
@@ -506,6 +523,22 @@ The page shows a Settings entry only then, and loads `settings.js` on demand.
   driven by Electron main on Desktop and have no headless runner yet, so they
   are not offered.
 - **Global instructions:** the agent runtime's global `AGENTS.md`.
+- **Skills:** list, create, edit (name, description, body), switch on or off,
+  and delete the user's global skills (`/v1/settings/skills`), through
+  host-core's `skills.*` RPCs at the global level. They are stored where
+  Desktop stores them (`~/.agents/skills` of the Host user), and the next turn
+  offers them. Desktop's own built-in skills (plugin development, image
+  generation, visualize) depend on Desktop features and are not listed.
+- **Subagents:** list, create, edit (name, description, instructions, tools,
+  inherit the parent's tools, model pin as `providerId/modelId`, thinking
+  level, output token cap), switch on or off, and delete the user's subagents
+  (`/v1/settings/subagents`, `agents.*` RPCs), and switch each shipped
+  subagent on or off (`agents.setBuiltinEnabled`). Tools must come from the
+  assignable list; malformed input gets `400 INVALID_ARGUMENT` before
+  host-core is called. The headless launch reads `agents.active` and
+  `agents.disabledBuiltins` as Desktop's does.
+- **Not yet headless:** MCP servers and custom modes are run by Desktop's
+  Electron main and have no headless runner yet; the page says so.
 - **About:** version and the connection type.
 - **Connect PI Desktop:** when the Host forwards Remote Hosts (§8.3),
   `/v1/settings` reports `remoteHosts: { available, path }` and
