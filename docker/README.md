@@ -111,7 +111,8 @@ LAN address the page refuses it, because the key would cross the network
 unencrypted. Everything else in Settings works over plain HTTP.
 
 Settings also covers the default model, agent behavior (default mode,
-permissions, command shell, retries, code mode) and global instructions.
+permissions, command shell, retries, code mode), global instructions, skills
+and subagents.
 
 ### Providers file (optional)
 

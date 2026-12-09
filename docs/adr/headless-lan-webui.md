@@ -96,6 +96,10 @@ UI.
      `/v1/me` advertises it.
    Further Desktop settings (skills, MCP, subagents, modes, config sync,
    network, appearance) follow the same pattern in later changes.
+   *Extended (2026-12-09):* skills and subagents use the existing `skills.*`
+   (global level) and `agents.*` RPCs, also only when the host passes them
+   (`createLanSettings({ agents })`). MCP servers and custom modes are owned
+   by Electron main and need a headless runner before they can be offered.
 8. **Desktop Remote Hosts through the WebUI port.** A container usually
    publishes only the WebUI port, while pi-host's RACP listener binds
    loopback. The pi-host WebUI listener therefore forwards RACP-WS upgrades

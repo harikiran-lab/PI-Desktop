@@ -520,6 +520,22 @@ The page shows a Settings entry only then, and loads `settings.js` on demand.
   driven by Electron main on Desktop and have no headless runner yet, so they
   are not offered.
 - **Global instructions:** the agent runtime's global `AGENTS.md`.
+- **Skills:** list, create, edit (name, description, body), switch on or off,
+  and delete the user's global skills (`/v1/settings/skills`), through
+  host-core's `skills.*` RPCs at the global level. They are stored where
+  Desktop stores them (`~/.agents/skills` of the Host user), and the next turn
+  offers them. Desktop's own built-in skills (plugin development, image
+  generation, visualize) depend on Desktop features and are not listed.
+- **Subagents:** list, create, edit (name, description, instructions, tools,
+  inherit the parent's tools, model pin as `providerId/modelId`, thinking
+  level, output token cap), switch on or off, and delete the user's subagents
+  (`/v1/settings/subagents`, `agents.*` RPCs), and switch each shipped
+  subagent on or off (`agents.setBuiltinEnabled`). Tools must come from the
+  assignable list; malformed input gets `400 INVALID_ARGUMENT` before
+  host-core is called. The headless launch reads `agents.active` and
+  `agents.disabledBuiltins` as Desktop's does.
+- **Not yet headless:** MCP servers and custom modes are run by Desktop's
+  Electron main and have no headless runner yet; the page says so.
 - **About:** version and the connection type.
 - **Connect PI Desktop:** when the Host forwards Remote Hosts (§8.3),
   `/v1/settings` reports `remoteHosts: { available, path }` and

@@ -999,7 +999,9 @@ fixtures; do not use a user's running instance.
   Request the page with a port-mapped IP `Host`. Through `/v1/settings`, save
   an agent-behavior switch, send a provider with a key over the plain-HTTP
   trusted origin, add a key-less provider over loopback and make its model the
-  default. Create a session in the registered project, send a prompt whose
+  default. Create a global skill and a subagent in Settings, switch a shipped
+  subagent off, and send a subagent with an unknown tool. Create a session in
+  the registered project, send a prompt whose
   Bash call needs approval, allow it from the browser. Send an RACP-WS upgrade
   to the WebUI port with a LAN IP `Host`; mint a Remote Host pairing token in
   Settings over loopback, pair an RACP client through the WebUI port, list
@@ -1009,7 +1011,9 @@ fixtures; do not use a user's running instance.
   printed code pairs, and `webui-code` prints a new one. `/v1/me` reports the
   loopback transport; the switch reads back; the plain-HTTP key gets
   `INSECURE_TRANSPORT`; both the imported and the Settings provider are listed
-  and offered, and the Settings default serves every model request. The
+  and offered, and the Settings default serves every model request. The skill
+  and subagent are listed, the shipped subagent reads back off, the unknown
+  tool gets `400`, and the turn's system prompt offers the skill. The
   approval appears in the session view, Bash runs exactly once in the project,
   the transcript shows the reply. The LAN-`Host` upgrade gets `403`; the
   loopback pairing yields a `pdt1.` device token whose `session/list` contains
@@ -1017,7 +1021,8 @@ fixtures; do not use a user's running instance.
   revokes access.
 - **Automation:** `pnpm test:e2e:headless-webui` (`scripts/e2e-headless-webui.mjs`);
   origin rules in `apps/desktop/test/lan-webui-trusted-origins.test.mjs`;
-  Settings API rules in `apps/desktop/test/lan-webui-settings.test.mjs`;
+  Settings API rules in `apps/desktop/test/lan-webui-settings.test.mjs` and
+  `apps/desktop/test/lan-webui-settings-agents.test.mjs`;
   Remote Host forward and pairing rules in
   `apps/desktop/test/lan-webui-remote-hosts.test.mjs` and
   `apps/pi-host/src/racp-forward.test.ts`.

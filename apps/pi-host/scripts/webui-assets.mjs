@@ -16,7 +16,7 @@ const desktop = resolve(app, "../desktop");
 const out = resolve(app, process.argv[2] ?? "dist-webui");
 
 const files = [
-  ...["index.html", "app.js", "locale.js", "kit.js", "markdown.js", "model-picker.js", "attachments.js", "rail.js", "compose.js", "settings.js", "styles.css", "logo.png"]
+  ...["index.html", "app.js", "locale.js", "kit.js", "markdown.js", "model-picker.js", "attachments.js", "rail.js", "compose.js", "settings.js", "settings-agents.js", "styles.css", "logo.png"]
     .map((name) => [join(desktop, "resources/lan-webui", name), name]),
   [join(desktop, "src/assets/home-mascot-dark.gif"), "mascot-dark.gif"],
   [join(desktop, "src/assets/home-mascot-light.gif"), "mascot-light.gif"],
