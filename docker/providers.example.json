@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "providers": [
+    {
+      "sourceId": "openai",
+      "input": {
+        "name": "OpenAI",
+        "vendorKey": "openai",
+        "type": "native",
+        "protocol": "openai",
+        "authKind": "api_key",
+        "secretValue": "sk-REPLACE-ME",
+        "baseUrl": "https://api.openai.com/v1",
+        "apiStyle": "chat_completions",
+        "defaultModelId": "gpt-4.1",
+        "models": [
+          { "id": "gpt-4.1", "contextWindow": 1047576, "maxTokens": 32768, "thinkingLevels": [], "defaultThinkingLevel": null }
+        ],
+        "supportsReasoning": false,
+        "supportedThinkingLevels": []
+      }
+    }
+  ],
+  "defaultModel": { "sourceId": "openai", "modelId": "gpt-4.1" }
+}

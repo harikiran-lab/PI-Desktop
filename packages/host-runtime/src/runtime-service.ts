@@ -492,6 +492,11 @@ export class RuntimeService implements RuntimePort {
     return false;
   }
 
+  /** Live turn per session, read-only, for edges such as the LAN WebUI. */
+  activeTurnsView(): ReadonlyMap<string, string> {
+    return this.activeTurns;
+  }
+
   activeTurnId(sessionId: string): string | undefined {
     return this.activeTurns.get(sessionId);
   }
@@ -564,7 +569,11 @@ export class RuntimeService implements RuntimePort {
     return this.activeTurns.get(id) === turn;
   }
 
-  private isTurnDispatchable(sessionId: string, turnId: string | null | undefined): boolean {
+  /**
+   * Last synchronous gate before a side effect for a turn: it is the session's
+   * live turn, with no abort decision recorded and not already finalizing.
+   */
+  isTurnDispatchable(sessionId: string, turnId: string | null | undefined): boolean {
     if (!this.isActiveTurn(sessionId, turnId)) return false;
     const key = turnKey(sessionId.trim(), String(turnId).trim());
     return !this.pendingAbortReasons.has(key) && !this.turnFinalizations.has(key);

@@ -55,8 +55,28 @@ function cookies(request: IncomingMessage): Map<string, string> {
   return result;
 }
 
-function cookie(name: string, value: string, maxAgeSeconds: number): string {
-  return `${name}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeconds}`;
+function cookie(name: string, value: string, maxAgeSeconds: number, secure: boolean): string {
+  return `${name}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeconds}${secure ? "; Secure" : ""}`;
+}
+
+/**
+ * An extra browser origin the listener answers, for a host reached through a
+ * port mapping or a TLS reverse proxy. Only a bare `http(s)://host[:port]`
+ * is accepted; anything with a path, query, fragment or credentials is a
+ * configuration error, never a broader match.
+ */
+export function parseLanTrustedOrigin(value: string): { origin: string; host: string; secure: boolean } {
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw new LanError(400, "INVALID_ORIGIN");
+  }
+  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password ||
+    url.pathname !== "/" || url.search || url.hash || value.trim().replace(/\/$/, "") !== url.origin) {
+    throw new LanError(400, "INVALID_ORIGIN");
+  }
+  return { origin: url.origin, host: url.host, secure: url.protocol === "https:" };
 }
 
 function sendJson(response: ServerResponse, status: number, body: unknown, headers: Record<string, string | string[]> = {}) {
@@ -97,8 +117,13 @@ export function createLanServer(options: {
   onChange?: () => void;
   now?: () => number;
   pairings?: { devices: readonly LanPairedDevice[]; save: (devices: LanPairedDevice[]) => void };
+  /** Origins besides the bound `http://address:port`; see `parseLanTrustedOrigin`. */
+  trustedOrigins?: readonly string[];
 }) {
   const now = options.now ?? Date.now;
+  const trusted = (options.trustedOrigins ?? []).map(parseLanTrustedOrigin);
+  /** The origin each admitted request matched; decides the cookie's `Secure`. */
+  const matchedOrigin = new WeakMap<IncomingMessage, { origin: string; secure: boolean }>();
   let server: Server | null = null;
   let host = "";
   let uploadsInFlight = 0;
@@ -128,12 +153,23 @@ export function createLanServer(options: {
     if (devices.get(device.id) !== device || device.expiresAt <= now()) throw new LanError(401, "UNAUTHORIZED");
   }
 
-  /** DNS rebinding and cross-site request guard; not a TLS check. */
+  /**
+   * DNS rebinding and cross-site request guard; not a TLS check. The Host
+   * header picks one expected origin (the bound address, or a configured
+   * trusted origin), and a browser Origin, when sent, must equal it exactly.
+   */
   const sameOrigin = (request: IncomingMessage) => {
-    if (request.headers.host !== host) return false;
+    const requested = request.headers.host;
+    const expected = requested === host
+      ? { origin: `http://${host}`, secure: false }
+      : trusted.find((candidate) => candidate.host === requested);
+    if (!requested || !expected) return false;
     const origin = request.headers.origin;
-    return origin === undefined || origin === `http://${host}`;
+    if (origin !== undefined && origin !== expected.origin) return false;
+    matchedOrigin.set(request, expected);
+    return true;
   };
+  const secureCookie = (request: IncomingMessage) => matchedOrigin.get(request)?.secure === true;
 
   function closeStreams(device: Device) {
     for (const stream of device.streams) stream.end();
@@ -193,7 +229,7 @@ export function createLanServer(options: {
     code = null;
     devices.set(device.id, device);
     changed();
-    sendJson(response, 200, { state: "paired" }, { "Set-Cookie": cookie(SESSION_COOKIE, token, COOKIE_TTL_SECONDS) });
+    sendJson(response, 200, { state: "paired" }, { "Set-Cookie": cookie(SESSION_COOKIE, token, COOKIE_TTL_SECONDS, secureCookie(request)) });
   }
 
   function events(device: Device, request: IncomingMessage, response: ServerResponse, sessionFilter: string | null) {
@@ -243,7 +279,7 @@ export function createLanServer(options: {
     }
     if (url.pathname === "/v1/logout" && method === "POST") {
       removeDevice(device);
-      return sendJson(response, 200, { ok: true }, { "Set-Cookie": cookie(SESSION_COOKIE, "", 0) });
+      return sendJson(response, 200, { ok: true }, { "Set-Cookie": cookie(SESSION_COOKIE, "", 0, secureCookie(request)) });
     }
     if (method === "GET" && url.pathname === "/v1/events") return events(device, request, response, null);
     const sessionEvents = /^\/v1\/sessions\/([^/]+)\/events$/.exec(url.pathname);

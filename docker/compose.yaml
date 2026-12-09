@@ -1,0 +1,42 @@
+# Example: self-hosted PI-Desktop WebUI on an always-on machine.
+#
+#   PI_WEBUI_ORIGINS=http://nas.local:8080 docker compose -f docker/compose.yaml up -d
+#   docker compose -f docker/compose.yaml logs pi-webui | grep PAIRING_CODE
+#   docker compose -f docker/compose.yaml exec pi-webui pi-host webui-code   # a fresh code
+#
+# Open the origin in a browser and enter the six-digit code.
+services:
+  pi-webui:
+    image: ${PI_WEBUI_IMAGE:-ghcr.io/harikiran-lab/pi-desktop-webui:latest}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      # Bind to a specific interface (for example a Tailscale IP) to limit exposure.
+      - "${PI_WEBUI_PUBLISH:-8080}:8080"
+    environment:
+      # Every origin browsers use to reach the WebUI, comma-separated
+      # (http://<host>:<published port>, or a reverse proxy's https origin).
+      PI_HOST_WEBUI_ORIGINS: ${PI_WEBUI_ORIGINS:-http://localhost:8080}
+      # Optional: configure providers and models at start.
+      # PI_HOST_PROVIDERS_FILE: /run/secrets/pi-providers
+    # secrets:
+    #   - pi-providers
+    volumes:
+      - pi-data:/data
+      # Each direct subfolder is registered as a project. Mount only what the agent may reach.
+      - ${PI_WORKSPACE:-./workspace}:/workspace
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp
+
+volumes:
+  pi-data:
+
+# secrets:
+#   pi-providers:
+#     file: ./providers.json

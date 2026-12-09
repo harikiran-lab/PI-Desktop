@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Readable, Writable } from "node:stream";
 import type { ProviderImportPayload, ProviderPublic } from "@pi-desktop/shared";
-import { ADMIN_MAX_BYTES, adminSocketPath, prepareAdminDirectory, sendAdminRequest, startAdminSocket, type AdminSocket } from "./admin-socket.js";
+import { ADMIN_MAX_BYTES, adminSocketPath, prepareAdminDirectory, requestWebUiCode, sendAdminRequest, startAdminSocket, type AdminSocket } from "./admin-socket.js";
 import { readCapped, runProviderImport, type HostCaller } from "./provider-import.js";
 
 const initialCwd = process.cwd();
@@ -130,6 +130,20 @@ describe("provider import over the real owner-only admin socket", () => {
     ]) expect(await rawRequest(server.path, raw)).toEqual({ ok: false, code: "INVALID_REQUEST" });
     expect(host.methods).toEqual([]);
   });
+  it("issues a LAN WebUI pairing code only while the WebUI runs, and never with extra fields", async () => {
+    const dataDir = await directory();
+    let running = false;
+    const server = await startAdminSocket({
+      dataDir, getHost: () => null,
+      issueWebUiCode: () => (running ? { value: "042917", expiresAt: Date.parse("2026-12-09T19:05:00.000Z") } : null),
+    });
+    servers.push(server);
+    await expect(requestWebUiCode(dataDir)).rejects.toMatchObject({ code: "ADMIN_UNAVAILABLE" });
+    running = true;
+    expect(await requestWebUiCode(dataDir)).toEqual({ code: "042917", expiresAt: "2026-12-09T19:05:00.000Z" });
+    expect(await rawRequest(server.path, JSON.stringify({ op: "webui.issueCode", extra: 1 }))).toEqual({ ok: false, code: "INVALID_REQUEST" });
+  });
+
   it("bounds request bytes and idle connections and cleans up on close", async () => {
     const { server, host } = await fixture({ timeoutMs: 100 });
     expect(await rawRequest(server.path, "x".repeat(ADMIN_MAX_BYTES + 1))).toEqual({ ok: false, code: "PAYLOAD_TOO_LARGE" });

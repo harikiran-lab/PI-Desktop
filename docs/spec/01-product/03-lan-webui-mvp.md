@@ -427,14 +427,50 @@ plus 512 KiB for text and framing. Never silently truncate incoming files.
 roots, moving/forking or permanently deleting sessions, downloading
 attachments or browsing project files/diffs, Plan/Goal authoring and approvals,
 terminal, plugins/settings, notifications and offline sending.
-No public relay, account service, Internet exposure or standalone WebUI Agent
-is part of this product increment.
+No public relay, account service or Internet exposure is part of this product
+increment.
+
+### 8.1 Headless Host (`pi-host --webui`)
+
+The same WebUI can be served by the headless `pi-host`, with no Electron app,
+for an always-on machine or container
+([ADR headless-lan-webui](../../adr/headless-lan-webui.md)):
+
+- Off unless `--webui` (`PI_HOST_WEBUI=1`). Binds `--webui-host`
+  (`PI_HOST_WEBUI_BIND`, default `127.0.0.1`) and `--webui-port`
+  (`PI_HOST_WEBUI_PORT`, default 8080).
+- Every API call needs a paired device, exactly as on Desktop; there is no
+  unauthenticated mode on any address. The Host prints
+  `PI_HOST_WEBUI_READY {origin,host,port}` and
+  `PI_HOST_WEBUI_PAIRING_CODE {code,expiresAt}` on start; `pi-host webui-code`
+  issues a fresh code through the owner-only admin socket.
+- `--webui-origin` (`PI_HOST_WEBUI_ORIGINS`, comma-separated) lists extra
+  browser origins for a port mapping or a TLS reverse proxy. Each must be a
+  bare `http(s)://host[:port]`. A request is admitted only when its `Host`
+  names the bound address or one of these origins and its `Origin`, when sent,
+  equals that same origin. An `https` origin marks the cookie `Secure`. A
+  wildcard bind (`0.0.0.0`, `::`) is refused without at least one origin, since
+  no browser `Host` could match it. Forwarded headers are never trusted, and
+  path prefixes are not supported.
+- Projects are host-core projects. `--project` (comma-separated) and
+  `--projects-root` (each visible direct subfolder) register them at start.
+  Temporary conversations work without any project.
+- Providers are configured on the Host with `pi-host provider-import`; the
+  WebUI lists configured models only (no discovery cache).
+- Desktop-only behavior (sidebar refresh, renderer notices) does not exist;
+  pairings and organization live under the Host data directory.
+- The container image (`Dockerfile`, `docker/README.md`)
+  runs this mode as an unprivileged user with `/data` (Host data, 0700) and
+  `/workspace` (`--projects-root`) volumes, binds `0.0.0.0:8080`, and requires
+  `PI_HOST_WEBUI_ORIGINS` for every browser origin. `PI_HOST_PROVIDERS_FILE`
+  applies a provider import at start; a failed import stops the container.
 
 ## 9. Implementation status (MVP)
 
 Code: `packages/lan-webui/` (listener, pairing, scope checks, workspace edge,
 organization owner), `apps/desktop/electron/main/lan-webui/` (Desktop service,
-IPC and asset adapter), `apps/desktop/resources/lan-webui/` (phone
+IPC and asset adapter), `apps/pi-host/src/webui.ts` (headless Host adapter),
+`apps/desktop/resources/lan-webui/` (phone
 page), `apps/desktop/src/features/lan-webui/LanWebUiSection.tsx` (Desktop
 settings) and `apps/desktop/src/features/lan-webui/lan-catalog-sync.ts`
 (applies browser edits to the open Desktop sidebar without navigating).

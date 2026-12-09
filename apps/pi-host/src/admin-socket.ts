@@ -15,6 +15,8 @@ export const ADMIN_MAX_BYTES = PROVIDER_SYNC_MAX_BYTES + 128;
 const RESPONSE_MAX_BYTES = 64 * 1024;
 const FAILURE_CODES: readonly ImportFailureCode[] = ["INVALID_REQUEST", "PAYLOAD_TOO_LARGE", "ADMIN_UNAVAILABLE", "ADMIN_BUSY", "TIMEOUT", "IMPORT_FAILED"];
 export type AdminResponse = { ok: true; summary: ProviderImportSummary } | { ok: false; code: ImportFailureCode };
+export type WebUiPairing = { code: string; expiresAt: string };
+type WebUiResponse = { ok: true; pairing: WebUiPairing } | { ok: false; code: ImportFailureCode };
 export type AdminSocket = { path: string; close(): Promise<void> };
 type Log = (level: "info" | "warn", message: string, data?: Record<string, unknown>) => void;
 
@@ -82,9 +84,13 @@ async function claim(dataDir: string): Promise<() => Promise<void>> {
   throw new ImportFailure("ADMIN_BUSY");
 }
 
-/** One owner-only Unix channel, one allowed operation, one active import. */
+/**
+ * One owner-only Unix channel and one active import. Operations: provider
+ * import, and issuing a fresh LAN WebUI pairing code when the WebUI runs.
+ */
 export async function startAdminSocket(options: {
   dataDir: string; getHost: () => HostCaller | null; log?: Log; timeoutMs?: number;
+  issueWebUiCode?: () => { value: string; expiresAt: number } | null;
 }): Promise<AdminSocket> {
   await prepareAdminDirectory(options.dataDir);
   const release = await claim(options.dataDir);
@@ -109,11 +115,18 @@ export async function startAdminSocket(options: {
       sockets.delete(socket);
     });
     socket.on("error", () => undefined); // errors are represented by the bounded response/closed channel
-    void readCapped(socket, ADMIN_MAX_BYTES, timeoutMs).then(async (raw): Promise<AdminResponse> => {
+    void readCapped(socket, ADMIN_MAX_BYTES, timeoutMs).then(async (raw): Promise<AdminResponse | WebUiResponse> => {
       if (controller.signal.aborted || stopping) throw new ImportFailure("TIMEOUT");
       let payload: ProviderImportPayload;
       try {
         const request: unknown = JSON.parse(raw);
+        if (request && typeof request === "object" && !Array.isArray(request) && Object.keys(request).length === 1
+          && "op" in request && request.op === "webui.issueCode") {
+          const issued = options.issueWebUiCode?.() ?? null;
+          if (!issued) throw new ImportFailure("ADMIN_UNAVAILABLE");
+          log("info", "lan webui pairing code issued");
+          return { ok: true, pairing: { code: issued.value, expiresAt: new Date(issued.expiresAt).toISOString() } };
+        }
         if (!request || typeof request !== "object" || Array.isArray(request) || Object.keys(request).some((key) => !["op", "payload"].includes(key))
           || !("op" in request) || request.op !== "providers.import" || !("payload" in request)) throw new ImportFailure("INVALID_REQUEST");
         payload = parseProviderImportPayload(request.payload);
@@ -134,8 +147,8 @@ export async function startAdminSocket(options: {
     }).catch((error: unknown): AdminResponse => ({ ok: false, code: importFailureCode(error) }))
       .then((response) => {
         if (socket.destroyed) return;
-        if (!response.ok) log("warn", "provider import failed", { code: response.code });
-        else log("info", "providers imported", { imported: response.summary.imported.length, skipped: response.summary.skipped.length });
+        if (!response.ok) log("warn", "admin request failed", { code: response.code });
+        else if ("summary" in response) log("info", "providers imported", { imported: response.summary.imported.length, skipped: response.summary.skipped.length });
         socket.end(`${JSON.stringify(response)}\n`);
         socket.destroySoon();
       });
@@ -198,6 +211,34 @@ export async function sendAdminRequest(dataDir: string, input: ProviderImportPay
       if (!raw || typeof raw !== "object" || !("ok" in raw)) throw new ImportFailure("ADMIN_UNAVAILABLE");
       if (raw.ok === true && "summary" in raw && Object.keys(raw).length === 2) return { ok: true, summary: parseProviderImportSummary(raw.summary) };
       if (raw.ok === false && "code" in raw && Object.keys(raw).length === 2 && FAILURE_CODES.some((code) => code === raw.code)) return { ok: false, code: raw.code as ImportFailureCode };
+      throw new ImportFailure("ADMIN_UNAVAILABLE");
+    } finally { socket.destroy(); }
+  } catch (error) {
+    throw new ImportFailure(error instanceof ImportFailure ? error.code : "ADMIN_UNAVAILABLE");
+  }
+}
+
+/** CLI client for `webui.issueCode`: same path and ownership checks as provider import. */
+export async function requestWebUiCode(dataDir: string): Promise<WebUiPairing> {
+  try {
+    for (const dir of [dataDir, join(dataDir, "pi-host")]) {
+      const stat = await lstat(dir);
+      if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0) throw new ImportFailure("ADMIN_UNAVAILABLE");
+    }
+    const path = adminSocketPath(dataDir);
+    await privateSocket(path);
+    const socket = createConnection(path);
+    socket.on("error", () => undefined);
+    const response = readCapped(socket, RESPONSE_MAX_BYTES, IMPORT_DEADLINE_MS);
+    socket.once("connect", () => socket.end(JSON.stringify({ op: "webui.issueCode" })));
+    try {
+      const raw: unknown = JSON.parse(await response);
+      if (raw && typeof raw === "object" && "ok" in raw && raw.ok === true && "pairing" in raw) {
+        const pairing = raw.pairing as Record<string, unknown> | null;
+        if (pairing && typeof pairing.code === "string" && /^[0-9]{6}$/.test(pairing.code) && typeof pairing.expiresAt === "string") {
+          return { code: pairing.code, expiresAt: pairing.expiresAt };
+        }
+      }
       throw new ImportFailure("ADMIN_UNAVAILABLE");
     } finally { socket.destroy(); }
   } catch (error) {
