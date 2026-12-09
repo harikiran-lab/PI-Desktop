@@ -1,0 +1,31 @@
+# Unprivileged sshd for the PI-Desktop Remote Host container.
+# Runs as the `pi` user, so only that account can log in, by public key only.
+Port 2222
+ListenAddress 0.0.0.0
+HostKey /home/pi/.ssh-host/ssh_host_ed25519_key
+PidFile /tmp/pi-host-sshd.pid
+AuthorizedKeysFile .ssh/authorized_keys
+
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+PermitRootLogin no
+UsePAM no
+AllowUsers pi
+StrictModes yes
+
+# PI-Desktop reaches pi-host through a local port forward to the container's
+# loopback; nothing else is forwarded.
+AllowTcpForwarding local
+AllowStreamLocalForwarding no
+AllowAgentForwarding no
+GatewayPorts no
+PermitTunnel no
+X11Forwarding no
+PermitUserEnvironment no
+
+ClientAliveInterval 30
+ClientAliveCountMax 4
+LogLevel INFO
+Subsystem sftp internal-sftp

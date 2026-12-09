@@ -1,0 +1,32 @@
+# Example: PI-Desktop Remote Host on an always-on machine.
+#
+#   PI_SSH_AUTHORIZED_KEYS="$(cat ~/.ssh/id_ed25519.pub)" docker compose -f docker/compose.yaml up -d
+#
+# Then in PI-Desktop: Settings -> Remote Hosts (Experimental) -> add an SSH host
+#   host: <this machine>   port: 2222   user: pi   key: the matching private key
+services:
+  pi-host:
+    image: ${PI_HOST_IMAGE:-ghcr.io/harikiran-lab/pi-desktop-host:latest}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      # Bind to a specific interface (for example a Tailscale IP) to limit exposure.
+      - "${PI_HOST_SSH_PUBLISH:-2222}:2222"
+    environment:
+      PI_SSH_AUTHORIZED_KEYS: ${PI_SSH_AUTHORIZED_KEYS:?set PI_SSH_AUTHORIZED_KEYS to your SSH public key}
+    volumes:
+      - pi-home:/home/pi
+      # Mount only the project folders the agent may reach.
+      - ${PI_WORKSPACE:-./workspace}:/workspace
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: false
+    tmpfs:
+      - /tmp
+
+volumes:
+  pi-home:
