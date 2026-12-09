@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { LAN_ATTACHMENT_LIMITS } from "@pi-desktop/shared";
-import { LanError, type LanUpload } from "./ports";
+import { LanError, type LanUpload } from "./ports.js";
 
 export const MAX_MULTIPART_BYTES = LAN_ATTACHMENT_LIMITS.totalBytes + 512 * 1024;
 const FIELD_NAMES = new Set(["text", "queue", "files"]);

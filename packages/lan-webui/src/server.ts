@@ -2,9 +2,9 @@ import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeE
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import type { LanDevice } from "@pi-desktop/shared";
-import { isLanMultipartContentType, MAX_MULTIPART_BYTES, readLanAttachmentPrompt, readRequestBytes, UPLOAD_MESSAGE_ID } from "./multipart";
-import { LanError, type LanChange, type LanRequest } from "./ports";
-import { LABEL_MAX, MAX_DEVICES, type LanPairedDevice } from "./state";
+import { isLanMultipartContentType, MAX_MULTIPART_BYTES, readLanAttachmentPrompt, readRequestBytes, UPLOAD_MESSAGE_ID } from "./multipart.js";
+import { LanError, type LanChange, type LanRequest } from "./ports.js";
+import { LABEL_MAX, MAX_DEVICES, type LanPairedDevice } from "./state.js";
 
 export type LanAsset = { type: string; body: string | Uint8Array };
 export type LanServerHandler = {

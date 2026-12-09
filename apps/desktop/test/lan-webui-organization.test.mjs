@@ -9,8 +9,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 register(pathToFileURL(join(here, "helpers/ts-import-hooks.mjs")));
-const { createLanOrganization } = await import("../electron/main/lan-webui/organization.ts");
-const { writeSidebarBackup } = await import("../electron/main/sidebar-preferences.ts");
+const { createLanOrganization } = await import("../../../packages/lan-webui/src/organization.ts");
+const { writeSidebarBackup } = await import("../../../packages/lan-webui/src/sidebar-backup.ts");
 
 function profile() {
   const dataDir = mkdtempSync(join(tmpdir(), "lan-org-"));

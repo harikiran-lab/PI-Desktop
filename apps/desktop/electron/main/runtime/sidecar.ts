@@ -7,7 +7,7 @@ import {
   classifySidecarCrash,
   sidecarCrashErrorCode,
 } from "@pi-desktop/agent-runtime";
-import { publishLanAgentEvent } from "../lan-webui/agent-tap";
+import { publishLanAgentEvent } from "@pi-desktop/lan-webui";
 import {
   assertBuiltinSkillEnabled,
   loadBuiltinSkillBody,

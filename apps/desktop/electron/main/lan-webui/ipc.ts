@@ -3,7 +3,7 @@ import { onConfirmedQuit } from "../bootstrap/confirmed-quit";
 import type { IpcRegistrar } from "../ipc/types";
 import { lanWebUiAssets } from "./assets";
 import { createLanWebUiService } from "./service";
-import type { LanWorkspaceDeps } from "./workspace";
+import type { LanWorkspaceDeps } from "@pi-desktop/lan-webui";
 
 /** Desktop-only administration of the LAN WebUI (Settings → System). */
 export function registerLanWebUiIpc(options: {

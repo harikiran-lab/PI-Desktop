@@ -1,7 +1,6 @@
 import { IPC } from "@pi-desktop/shared";
 import type { IpcMainInvokeEvent } from "electron";
-import { readSidebarBackup, writeSidebarBackup } from "../sidebar-preferences";
-import { getLanOrganization } from "../lan-webui/organization";
+import { getLanOrganization, readSidebarBackup, writeSidebarBackup } from "@pi-desktop/lan-webui";
 import type { IpcRegistrar } from "./types";
 
 export function registerSidebarPreferencesIpc({ registrar, dataDir }: {

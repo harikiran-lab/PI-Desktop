@@ -1,5 +1,5 @@
 import type { LanToolApproval, ToolPermissionRequest } from "@pi-desktop/shared";
-import { LanError } from "./ports";
+import { LanError } from "./ports.js";
 
 export const lanSubject = (deviceId: string) => `lan:${deviceId}`;
 
