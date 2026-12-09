@@ -24,6 +24,11 @@ prepare_data_dir() {
     echo "pi-webui: $data_dir must be owned by uid $(id -u); chown the volume or run with --user matching its owner" >&2
     exit 1
   fi
+  # The image sets HOME inside the data directory so the agent's global
+  # instructions, skills and subagents persist with it.
+  if [ ! -d "$HOME" ]; then
+    install -d -m 0700 "$HOME"
+  fi
 }
 
 import_providers() {

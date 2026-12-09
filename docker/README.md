@@ -66,8 +66,10 @@ Do not publish the port to the internet without a TLS proxy in front of it.
 
 ## Volumes
 
-- `/data` holds sessions, settings, providers, paired devices and the Host's
-  admin socket. It must be owned by the container user (uid 1000) with mode
+- `/data` holds sessions, settings, providers, paired devices, the Host's
+  admin socket, and the container user's home (`/data/home`: global
+  instructions, skills and subagents), so all of it survives recreating the
+  container. It must be owned by the container user (uid 1000) with mode
   0700. A named volume gets this automatically. For a bind mount, run
   `chown 1000:1000 <dir> && chmod 700 <dir>` first, or start the container with
   `--user` set to the folder's owner.
