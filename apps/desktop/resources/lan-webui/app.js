@@ -243,6 +243,7 @@
     onSignOut: (opener) => openSheet(t("signOutConfirm"), [{ icon: "logout", label: t("signOut"), danger: true, run: signOut }], opener),
     menu: (kind, item, title, opener) => openSheet(title, organizeActions(kind, item), opener),
     device: () => state.me?.label ?? "",
+    settings: () => (state.me?.settings ? "#/settings" : null),
   });
   /** What a conversation opened from the new-conversation page does first: send its draft or choose a model. */
   let handoff = null;
@@ -288,6 +289,8 @@
     if (kind === "archived") return { view: "home", archived: true };
     if (kind === "p" && id) return { view: "sessions", projectId: id, archived: tail === "archived" };
     if (kind === "s" && id) return { view: "chat", sessionId: id };
+    // Settings exist only where the Host serves them; elsewhere the address starts a conversation.
+    if (kind === "settings" && state.me?.settings) return { view: "settings", section: id, id: tail ? decodeURIComponent(tail) : "" };
     // Every other address, including the bare page, starts a new conversation.
     return { view: "compose", projectId: kind === "new" && id ? id : null };
   }
@@ -1081,7 +1084,8 @@
     // A slow first load shows the page's shape instead of a blank screen.
     const key = route.view === "compose" ? "compose"
       : route.view === "home" ? `home${route.archived ? ":archived" : ""}`
-      : route.view === "sessions" ? `sessions:${route.projectId}${route.archived ? ":archived" : ""}` : `chat:${route.sessionId}`;
+      : route.view === "sessions" ? `sessions:${route.projectId}${route.archived ? ":archived" : ""}`
+      : route.view === "settings" ? `settings${route.section ? `:${route.section}` : ""}${route.id ? `:${route.id}` : ""}` : `chat:${route.sessionId}`;
     const skeletonTimer = options.refresh || app.dataset.view === key ? null : setTimeout(() => {
       if (token === state.renderToken) show("loading", skeleton(route));
     }, 160);
@@ -1090,6 +1094,7 @@
       if (route.view === "compose") changed = await compose.render(token, route.projectId);
       else if (route.view === "home") changed = await renderHome(token, route.archived);
       else if (route.view === "sessions") changed = await renderSessions(token, route.projectId, route.archived);
+      else if (route.view === "settings") changed = await (await loadSettings()).render(token, route.section, route.id, (current) => current === state.renderToken);
       else changed = await renderChat(token, route.sessionId, options.refresh === true);
       if (changed === undefined) return;
       rail.mark(routeKey(location.hash));
@@ -1135,6 +1140,36 @@
           el("ul", { class: "list skeleton-list" }, Array.from({ length: 6 }, () => el("li", { class: "skeleton-row" }, [block("title"), block("meta")]))),
         ];
     return el("div", { class: "skeleton-page", "aria-busy": "true", "aria-label": t("loading") }, parts);
+  }
+
+  // ---------- settings ----------
+  /** The Settings page script, fetched only from a Host that serves the Settings API. */
+  let settingsPage = null;
+  function loadSettings() {
+    settingsPage ??= new Promise((resolve, reject) => {
+      const build = () => window.createLanSettings({
+        lang, api, notify, errorText,
+        header: (options) => header(options),
+        show: (view, ...nodes) => show(view, ...nodes),
+        go: (hash) => go(hash),
+        replace: (hash) => {
+          history.replaceState(history.state, "", hash);
+          state.route = parseRoute();
+          void render();
+        },
+        openSheet: (title, actions, opener) => openSheet(title, actions, opener),
+        transport: () => state.me?.settings?.transport ?? "plain",
+      });
+      if (window.createLanSettings) return resolve(build());
+      const script = el("script", { src: "/settings.js" });
+      script.addEventListener("load", () => (window.createLanSettings ? resolve(build()) : reject(new ApiError(0, "FAILED"))));
+      script.addEventListener("error", () => {
+        settingsPage = null;
+        reject(new ApiError(0, "NETWORK"));
+      });
+      document.head.append(script);
+    });
+    return settingsPage;
   }
 
   // ---------- pairing ----------

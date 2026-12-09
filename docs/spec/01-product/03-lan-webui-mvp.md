@@ -444,26 +444,72 @@ for an always-on machine or container
   `PI_HOST_WEBUI_READY {origin,host,port}` and
   `PI_HOST_WEBUI_PAIRING_CODE {code,expiresAt}` on start; `pi-host webui-code`
   issues a fresh code through the owner-only admin socket.
+- Besides the bound address, the Host answers any `Host` that is an IP
+  literal or `localhost` with any port (`http://192.168.1.10:8080`,
+  `http://localhost:8080`), so a port mapping needs no configuration. A
+  DNS-rebinding page can only make a browser send the attacker's own hostname,
+  so these names cannot be rebound; a DNS name is still refused unless listed.
+  The `Origin`, when sent, must equal `http://` plus that `Host`. Desktop keeps
+  answering its bound address only.
 - `--webui-origin` (`PI_HOST_WEBUI_ORIGINS`, comma-separated) lists extra
-  browser origins for a port mapping or a TLS reverse proxy. Each must be a
-  bare `http(s)://host[:port]`. A request is admitted only when its `Host`
-  names the bound address or one of these origins and its `Origin`, when sent,
-  equals that same origin. An `https` origin marks the cookie `Secure`. A
-  wildcard bind (`0.0.0.0`, `::`) is refused without at least one origin, since
-  no browser `Host` could match it. Forwarded headers are never trusted, and
+  browser origins reached by DNS name: a hostname or a TLS reverse proxy. Each
+  must be a bare `http(s)://host[:port]`. A request is admitted only when its
+  `Host` names the bound address, an address `Host` above, or one of these
+  origins, and its `Origin`, when sent, equals that same origin. An `https`
+  origin marks the cookie `Secure`. Forwarded headers are never trusted, and
   path prefixes are not supported.
 - Projects are host-core projects. `--project` (comma-separated) and
   `--projects-root` (each visible direct subfolder) register them at start.
   Temporary conversations work without any project.
-- Providers are configured on the Host with `pi-host provider-import`; the
-  WebUI lists configured models only (no discovery cache).
 - Desktop-only behavior (sidebar refresh, renderer notices) does not exist;
   pairings and organization live under the Host data directory.
 - The container image (`Dockerfile`, `docker/README.md`)
   runs this mode as an unprivileged user with `/data` (Host data, 0700) and
-  `/workspace` (`--projects-root`) volumes, binds `0.0.0.0:8080`, and requires
-  `PI_HOST_WEBUI_ORIGINS` for every browser origin. `PI_HOST_PROVIDERS_FILE`
-  applies a provider import at start; a failed import stops the container.
+  `/workspace` (`--projects-root`) volumes and binds `0.0.0.0:8080`.
+  `PI_HOST_WEBUI_ORIGINS` is needed only for a hostname or an HTTPS proxy.
+  `PI_HOST_PROVIDERS_FILE` optionally applies a provider import at start; a
+  failed import stops the container.
+
+### 8.2 Browser Settings (headless Host)
+
+A Host that passes a settings handler to the edge (pi-host does; Desktop does
+not) serves `/v1/settings/*` and adds `settings: { transport }` to `/v1/me`.
+The page shows a Settings entry only then, and loads `settings.js` on demand.
+`--webui-settings off` (`PI_HOST_WEBUI_SETTINGS=0`) turns the API off.
+
+- **Who:** every paired device. On a headless Host pairing codes come only from
+  the Host's stdout or its owner-only admin socket, so a paired device is the
+  owner's. Routes sit behind the same cookie, `Host`/`Origin` and CSRF checks
+  as the rest of the API.
+- **Providers & models:** list, add from a named preset or a custom
+  OpenAI/Anthropic-compatible endpoint, edit name, endpoint, API style, models
+  (id, context window, max output, reasoning) and enabled state, replace the
+  key, check configuration, delete, and choose the default model. Rows are
+  stored exactly as Desktop's provider dialog stores them
+  (`openai_compatible`, `api_key_and_base_url`). An edit keeps stored model
+  fields the browser does not show. Plugin-owned rows accept only a key; rows
+  signed in with a vendor account are managed on Desktop. The first provider
+  becomes the default, and a delete or disable moves the default to an enabled
+  provider.
+- **Credentials are write-only.** Keys and header values are never returned;
+  the browser sees `hasKey` and header names. A typed key is accepted only when
+  the request arrived over an `https` trusted origin or a loopback `Host`
+  (`localhost`, `127.0.0.0/8`, `::1`); over plain HTTP to any other address the
+  edge answers `403 INSECURE_TRANSPORT` before host-core is called. The
+  `providers.json` import keeps working alongside.
+- **Agent behavior:** default mode (Agent, Plan, Goal), default permission mode
+  (browser turns stay capped by the remote permission ceiling), command shell,
+  keep retrying provider errors, and code mode. Only these fields are accepted
+  by `/v1/settings/general`; each is validated before `settings.set`. The
+  headless launch offers code mode in Agent sessions as Desktop's does.
+  Background-job continuation, prompt cache warming and scheduled runs are
+  driven by Electron main on Desktop and have no headless runner yet, so they
+  are not offered.
+- **Global instructions:** the agent runtime's global `AGENTS.md`.
+- **About:** version and the connection type.
+- **Not offered headless:** voice dictation, keep awake / screen sleep,
+  window, tray and macOS window options, and remote SSH hosts control the
+  Desktop machine itself.
 
 ## 9. Implementation status (MVP)
 

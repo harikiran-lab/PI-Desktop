@@ -39,8 +39,6 @@ export type PiHostApp = {
   stop(): Promise<void>;
 };
 
-const UNSPECIFIED_ADDRESSES = new Set(["0.0.0.0", "::", "[::]"]);
-
 const APPROVAL_REQUEST_TIMEOUT_MS = 30 * 60 * 1000;
 
 /**
@@ -216,11 +214,6 @@ export async function startPiHost(config: PiHostConfig, options: { log?: HostLog
 
   // Claim the owner-only channel before spawning the sole SQLite writer.
   const webuiRef: { current: PiHostWebUi | null } = { current: null };
-  // A wildcard bind is reachable only through a port mapping or proxy, whose
-  // browser Host never equals 0.0.0.0; without a trusted origin nothing could pair.
-  if (config.webui && UNSPECIFIED_ADDRESSES.has(config.webui.host) && config.webui.trustedOrigins.length === 0) {
-    throw Object.assign(new Error("a wildcard WebUI bind needs at least one --webui-origin"), { errorCode: "INVALID_ARGUMENT" });
-  }
   const webuiAssets = config.webui ? resolveWebUiAssetsDir() : null;
   const admin = process.platform === "win32" ? undefined : await startAdminSocket({
     dataDir: config.dataDir, getHost, log,
@@ -302,6 +295,7 @@ export async function startPiHost(config: PiHostConfig, options: { log?: HostLog
         host: config.webui.host,
         port: config.webui.port,
         trustedOrigins: config.webui.trustedOrigins,
+        settings: config.webui.settings,
         assetsDir: webuiAssets,
         getHost,
         getSidecar,

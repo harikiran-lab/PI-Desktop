@@ -996,15 +996,22 @@ fixtures; do not use a user's running instance.
   <workspace>`. Request the API before pairing, with a foreign `Host`, and with
   the trusted origin's `Host`. Pair with a wrong code, then the printed code.
   Run `pi-host webui-code`. Import a provider with `pi-host provider-import`.
-  Create a session in the registered project, send a prompt whose Bash call
-  needs approval, allow it from the browser, then log out.
+  Request the page with a port-mapped IP `Host`. Through `/v1/settings`, save
+  an agent-behavior switch, send a provider with a key over the plain-HTTP
+  trusted origin, add a key-less provider over loopback and make its model the
+  default. Create a session in the registered project, send a prompt whose
+  Bash call needs approval, allow it from the browser, then log out.
 - **Expected:** Nothing is readable before pairing; the foreign `Host` gets
-  `FORBIDDEN_ORIGIN`; the trusted origin is served. Only the printed code pairs,
-  and `webui-code` prints a new one. The project is listed, the configured model
-  is offered, the approval appears in the session view, Bash runs exactly once
-  in the project, the transcript shows the reply, and logout revokes access.
+  `FORBIDDEN_ORIGIN`; the trusted origin and the IP `Host` are served. Only the
+  printed code pairs, and `webui-code` prints a new one. `/v1/me` reports the
+  loopback transport; the switch reads back; the plain-HTTP key gets
+  `INSECURE_TRANSPORT`; both the imported and the Settings provider are listed
+  and offered, and the Settings default serves every model request. The
+  approval appears in the session view, Bash runs exactly once in the project,
+  the transcript shows the reply, and logout revokes access.
 - **Automation:** `pnpm test:e2e:headless-webui` (`scripts/e2e-headless-webui.mjs`);
-  origin rules in `apps/desktop/test/lan-webui-trusted-origins.test.mjs`.
+  origin rules in `apps/desktop/test/lan-webui-trusted-origins.test.mjs`;
+  Settings API rules in `apps/desktop/test/lan-webui-settings.test.mjs`.
 - **Specs:** [LAN WebUI §8.1](../../01-product/03-lan-webui-mvp.md#81-headless-host-pi-host---webui).
 
 ### E2E-WEBUI-docker-image-pair
@@ -1012,15 +1019,17 @@ fixtures; do not use a user's running instance.
 - **Preconditions:** The `Dockerfile` image built for linux/amd64; Docker on
   the test machine; a temporary workspace with one project subfolder.
 - **Steps:** Verify the bundle. Start the image with a published loopback port,
-  `PI_HOST_WEBUI_ORIGINS` set to that origin, the workspace on `/workspace`,
-  all capabilities dropped and `no-new-privileges`. Read the pairing code from
-  the log. Request the page with the trusted and a foreign `Host`, the API
+  no origin list, the workspace on `/workspace`, all capabilities dropped and
+  `no-new-privileges`. Read the pairing code from the log. Request the page
+  with the published origin, a foreign DNS `Host` and a LAN IP `Host`, the API
   before pairing, pair with a wrong and with the logged code, list projects,
-  run `pi-host webui-code` in the container, then stop it.
+  read the Settings API and `settings.js`, run `pi-host webui-code` in the
+  container, then stop it.
 - **Expected:** The process is not root and `/data` is 0700. The page is served
-  only on the trusted origin; the API is 401 before pairing; only the logged
-  code pairs; the workspace subfolder is a project; `webui-code` prints a new
-  code; the container exits 0 on stop.
+  on the published origin and the IP `Host`, never the foreign name; the API is
+  401 before pairing; only the logged code pairs; the workspace subfolder is a
+  project; Settings report the loopback transport and list presets;
+  `webui-code` prints a new code; the container exits 0 on stop.
 - **Automation:** `IMAGE_TAG=<image> sh docker/smoke-test.sh`, run by
   `.github/workflows/docker-image.yml` on every image build.
 - **Specs:** [LAN WebUI §8.1](../../01-product/03-lan-webui-mvp.md#81-headless-host-pi-host---webui).

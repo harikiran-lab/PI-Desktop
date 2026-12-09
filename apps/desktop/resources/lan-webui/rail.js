@@ -16,6 +16,7 @@
    *   go(hash), projectHash(id), sessionHash(id),
    *   onSignOut(opener), menu(kind, item, title, opener),
    *   device(): string,
+   *   settings?(): string | null,  // the Settings hash when the Host offers it
    * }
    */
   window.createLanRail = (deps) => {
@@ -83,6 +84,9 @@
     ]);
 
     const scroller = el("div", { class: "rail-scroll" });
+    // Shown only when the Host serves the Settings API (headless pi-host).
+    const settingsLink = link("#/settings", "settings", [icon("settings", "sm"), el("span", { class: "rail-title", text: t("settingsView") })]);
+    settingsLink.hidden = true;
     const device = el("span", { class: "rail-title" });
     const scrim = el("div", { class: "rail-scrim", "aria-hidden": "true", onclick: () => close() });
     root.setAttribute("aria-label", t("navigation"));
@@ -100,6 +104,7 @@
       el("div", { class: "rail-tools" }, link(deps.search, "search", [icon("search", "sm"), el("span", { class: "rail-title", text: t("search") })])),
       scroller,
       el("div", { class: "rail-foot" }, [
+        settingsLink,
         link(deps.archived, "archived", [icon("archive", "sm"), el("span", { class: "rail-title", text: t("archivedView") })]),
         el("div", { class: "rail-device" }, [
           icon("pair", "sm"),
@@ -117,6 +122,7 @@
 
     function paint() {
       device.textContent = deps.device();
+      settingsLink.hidden = !deps.settings?.();
       if (data) {
         // Running work always stays listed; otherwise a short recent list.
         const running = data.sessions.filter((item) => item.status === "running").length;

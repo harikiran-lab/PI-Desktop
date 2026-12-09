@@ -117,6 +117,18 @@ describe("createHeadlessLaunchResolver", () => {
     expect(launch.sidecarParams.infiniteProviderRetry).toBe(true);
   });
 
+  it("applies code mode to Agent sessions only, as Desktop does", async () => {
+    const { host } = hostWith([provider], { p1: "sk-test" });
+    const resolver = createHeadlessLaunchResolver({ getHost: () => host, dataDir: "/data", log: () => undefined });
+    const settings = { defaultMode: "agent", codemodeEnabled: true };
+    const agent = await resolver.resolve("s1", { providerId: "p1", modelId: "gpt-a" }, settings);
+    expect(agent.sidecarParams).toMatchObject({ codemodeEnabled: true });
+    const plan = await resolver.resolve("s1", { providerId: "p1", modelId: "gpt-a", mode: "plan" }, settings);
+    expect(plan.sidecarParams).not.toHaveProperty("codemodeEnabled");
+    const off = await resolver.resolve("s1", { providerId: "p1", modelId: "gpt-a" }, { defaultMode: "agent" });
+    expect(off.sidecarParams).not.toHaveProperty("codemodeEnabled");
+  });
+
   it("falls back to the default provider and refuses a provider without a secret", async () => {
     const { host } = hostWith([provider, { ...provider, id: "p2", name: "Other", hasSecret: false }], { p1: "sk" });
     const resolver = createHeadlessLaunchResolver({ getHost: () => host, dataDir: "/data", log: () => undefined });

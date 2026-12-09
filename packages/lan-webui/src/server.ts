@@ -1,9 +1,10 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { Socket } from "node:net";
+import { isIP, type Socket } from "node:net";
 import type { LanDevice } from "@pi-desktop/shared";
 import { isLanMultipartContentType, MAX_MULTIPART_BYTES, readLanAttachmentPrompt, readRequestBytes, UPLOAD_MESSAGE_ID } from "./multipart.js";
 import { LanError, type LanChange, type LanRequest } from "./ports.js";
+import type { LanSettingsHandler, LanTransport } from "./settings.js";
 import { LABEL_MAX, MAX_DEVICES, type LanPairedDevice } from "./state.js";
 
 export type LanAsset = { type: string; body: string | Uint8Array };
@@ -79,6 +80,31 @@ export function parseLanTrustedOrigin(value: string): { origin: string; host: st
   return { origin: url.origin, host: url.host, secure: url.protocol === "https:" };
 }
 
+/** The hostname and port of a `Host` header, with IPv6 brackets kept. */
+function splitHost(value: string): { name: string; port: string } | null {
+  const match = /^(\[[0-9A-Fa-f:.]+\]|[^:[\]]+)(?::(\d{1,5}))?$/.exec(value);
+  return match ? { name: match[1]!.toLowerCase(), port: match[2] ?? "" } : null;
+}
+const bare = (name: string) => name.replace(/^\[|\]$/g, "");
+
+/**
+ * Whether a `Host` names this machine by address rather than by a DNS name:
+ * an IP literal or `localhost`. A DNS-rebinding page can only make a browser
+ * send the attacker's own hostname, so these names cannot be rebound.
+ */
+export function isLanAddressHost(value: string): boolean {
+  const parts = splitHost(value);
+  return Boolean(parts && (parts.name === "localhost" || isIP(bare(parts.name)) !== 0));
+}
+
+/** Loopback by name or address: `localhost`, `127.0.0.0/8` or `::1`. */
+export function isLanLoopbackHost(value: string): boolean {
+  const parts = splitHost(value);
+  if (!parts) return false;
+  const name = bare(parts.name);
+  return name === "localhost" || name === "::1" || (isIP(name) === 4 && name.startsWith("127."));
+}
+
 function sendJson(response: ServerResponse, status: number, body: unknown, headers: Record<string, string | string[]> = {}) {
   if (response.headersSent) return;
   response.writeHead(status, {
@@ -119,6 +145,14 @@ export function createLanServer(options: {
   pairings?: { devices: readonly LanPairedDevice[]; save: (devices: LanPairedDevice[]) => void };
   /** Origins besides the bound `http://address:port`; see `parseLanTrustedOrigin`. */
   trustedOrigins?: readonly string[];
+  /**
+   * Also answer `http://<ip>:<port>` and `http://localhost:<port>` for any
+   * port, so a container reached through a port mapping needs no origin list.
+   * Off for Desktop, which answers its bound address only.
+   */
+  acceptAddressHosts?: boolean;
+  /** The browser Settings API (`/v1/settings/*`). Absent: no settings routes. */
+  settings?: LanSettingsHandler;
 }) {
   const now = options.now ?? Date.now;
   const trusted = (options.trustedOrigins ?? []).map(parseLanTrustedOrigin);
@@ -162,7 +196,8 @@ export function createLanServer(options: {
     const requested = request.headers.host;
     const expected = requested === host
       ? { origin: `http://${host}`, secure: false }
-      : trusted.find((candidate) => candidate.host === requested);
+      : trusted.find((candidate) => candidate.host === requested)
+        ?? (options.acceptAddressHosts && requested && isLanAddressHost(requested) ? { origin: `http://${requested}`, secure: false } : undefined);
     if (!requested || !expected) return false;
     const origin = request.headers.origin;
     if (origin !== undefined && origin !== expected.origin) return false;
@@ -170,6 +205,8 @@ export function createLanServer(options: {
     return true;
   };
   const secureCookie = (request: IncomingMessage) => matchedOrigin.get(request)?.secure === true;
+  const transport = (request: IncomingMessage): LanTransport =>
+    secureCookie(request) ? "secure" : isLanLoopbackHost(request.headers.host ?? "") ? "loopback" : "plain";
 
   function closeStreams(device: Device) {
     for (const stream of device.streams) stream.end();
@@ -271,7 +308,10 @@ export function createLanServer(options: {
     if (url.pathname === "/v1/me" && method === "GET") {
       // Compatibility metadata for already-open browser tabs; not per-device grants.
       const access = { deviceId: device.id, projectScope: "all-local", temporary: true, chat: true, organize: true };
-      return sendJson(response, 200, { csrf: csrfFor(token), access, label: device.label });
+      return sendJson(response, 200, {
+        csrf: csrfFor(token), access, label: device.label,
+        ...(options.settings ? { settings: { transport: transport(request) } } : {}),
+      });
     }
     if (method === "POST") {
       const csrf = String(request.headers["x-csrf-token"] ?? "");
@@ -282,6 +322,14 @@ export function createLanServer(options: {
       return sendJson(response, 200, { ok: true }, { "Set-Cookie": cookie(SESSION_COOKIE, "", 0, secureCookie(request)) });
     }
     if (method === "GET" && url.pathname === "/v1/events") return events(device, request, response, null);
+    if (url.pathname === "/v1/settings" || url.pathname.startsWith("/v1/settings/")) {
+      if (!options.settings) throw new LanError(404, "NOT_FOUND");
+      const body = method === "POST" ? await readBody(request) : {};
+      requireDevice(device);
+      const value = await options.settings.handle({ method, path: url.pathname, body, transport: transport(request) });
+      requireDevice(device);
+      return sendJson(response, 200, value);
+    }
     const sessionEvents = /^\/v1\/sessions\/([^/]+)\/events$/.exec(url.pathname);
     if (method === "GET" && sessionEvents) {
       const sessionId = decodeURIComponent(sessionEvents[1]!);

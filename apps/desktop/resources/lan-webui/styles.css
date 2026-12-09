@@ -2548,3 +2548,184 @@ main.enter-pop > :not(.header, .chat-dock, .fab) {
     -webkit-text-fill-color: currentColor;
   }
 }
+
+/* ---------- settings (served only by a Host with the Settings API) ---------- */
+.settings-lead {
+  padding-bottom: 12px;
+}
+.settings-group + .settings-group,
+.settings-group + .list,
+.list + .settings-actions,
+.settings-form + .settings-group {
+  margin-top: 26px;
+}
+.settings-group,
+.settings-form,
+.settings-form-part {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.settings-group > button {
+  align-self: flex-start;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.field[hidden] {
+  display: none;
+}
+.field-label,
+.switch-title {
+  color: var(--ds-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+.field-hint {
+  color: var(--ds-text-muted);
+  font-size: var(--text-md);
+}
+.field-hint:empty {
+  display: none;
+}
+select.select {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--ds-field-inset-bg);
+  color: var(--ds-text-primary);
+  font: inherit;
+}
+select.select:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--ds-accent) 28%, transparent);
+}
+.switch-row,
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--tap);
+  cursor: pointer;
+}
+.switch-row {
+  justify-content: space-between;
+}
+.switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-form-part[hidden] {
+  display: none;
+}
+.settings-form input[type="checkbox"]:not(.switch),
+.settings-group input[type="checkbox"]:not(.switch) {
+  appearance: auto;
+  border-radius: 4px;
+  flex: none;
+  width: 20px;
+  min-height: 0;
+  height: 20px;
+  padding: 0;
+  accent-color: var(--ds-accent);
+}
+input.switch {
+  flex: none;
+  min-height: 0;
+  padding: 0;
+  appearance: none;
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--ds-tile-deep);
+  transition: background-color var(--motion-duration-normal) var(--motion-ease-out);
+}
+input.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-round);
+  background: var(--ds-text-secondary);
+  transition: translate var(--motion-duration-normal) var(--motion-ease-out);
+}
+input.switch:checked {
+  background: var(--ds-accent);
+}
+input.switch:checked::after {
+  translate: 18px 0;
+  background: var(--ds-on-accent);
+}
+input.switch:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ds-accent) 40%, transparent);
+}
+.model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.model-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: var(--ds-tile);
+}
+.model-limits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.model-limit {
+  display: flex;
+  flex: 1 1 120px;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ds-text-muted);
+  font-size: var(--text-md);
+}
+.model-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+  color: var(--ds-text-secondary);
+}
+button.small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+}
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.settings-actions > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 20px;
+}
+textarea.instructions {
+  min-height: 280px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--text-md-plus);
+}
+.about-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}

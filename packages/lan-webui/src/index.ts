@@ -9,3 +9,4 @@ export * from "./sidebar-backup.js";
 export * from "./state.js";
 export * from "./tool-approvals.js";
 export * from "./workspace.js";
+export * from "./settings.js";

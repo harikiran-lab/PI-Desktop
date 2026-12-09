@@ -22,17 +22,23 @@ const silent = Object.assign(() => undefined, { child: () => () => undefined });
 describe("webui config", () => {
   it("is off unless asked for, and defaults to loopback:8080 with no extra origins", () => {
     expect(resolveConfig(base, {}).webui).toBeNull();
-    expect(resolveConfig({ ...base, webui: true }, {}).webui).toEqual({ host: "127.0.0.1", port: 8080, trustedOrigins: [] });
+    expect(resolveConfig({ ...base, webui: true }, {}).webui).toEqual({ host: "127.0.0.1", port: 8080, trustedOrigins: [], settings: true });
     expect(resolveConfig(base, { PI_HOST_WEBUI: "1" }).webui).not.toBeNull();
     expect(resolveConfig(base, { PI_HOST_WEBUI: "0" }).webui).toBeNull();
   });
 
   it("reads bind, port and comma-separated origins from flags or env", () => {
     const config = resolveConfig({ ...base, webui: true, "webui-host": "0.0.0.0", "webui-port": "9000", "webui-origin": "https://pi.example.com, http://nas.local:9000" }, {});
-    expect(config.webui).toEqual({ host: "0.0.0.0", port: 9000, trustedOrigins: ["https://pi.example.com", "http://nas.local:9000"] });
+    expect(config.webui).toEqual({ host: "0.0.0.0", port: 9000, trustedOrigins: ["https://pi.example.com", "http://nas.local:9000"], settings: true });
     const env = resolveConfig(base, { PI_HOST_WEBUI: "true", PI_HOST_WEBUI_BIND: "0.0.0.0", PI_HOST_WEBUI_PORT: "8081", PI_HOST_WEBUI_ORIGINS: "http://a.local:8081" });
-    expect(env.webui).toEqual({ host: "0.0.0.0", port: 8081, trustedOrigins: ["http://a.local:8081"] });
+    expect(env.webui).toEqual({ host: "0.0.0.0", port: 8081, trustedOrigins: ["http://a.local:8081"], settings: true });
     expect(() => resolveConfig({ ...base, webui: true, "webui-port": "-1" }, {})).toThrow(/invalid WebUI port/);
+  });
+
+  it("serves browser Settings unless the owner turns them off", () => {
+    expect(resolveConfig({ ...base, webui: true, "webui-settings": "off" }, {}).webui?.settings).toBe(false);
+    expect(resolveConfig(base, { PI_HOST_WEBUI: "1", PI_HOST_WEBUI_SETTINGS: "0" }).webui?.settings).toBe(false);
+    expect(resolveConfig(base, { PI_HOST_WEBUI: "1", PI_HOST_WEBUI_SETTINGS: "1" }).webui?.settings).toBe(true);
   });
 
   it("resolves project lists and the projects root", () => {
@@ -74,7 +80,8 @@ describe("assets", () => {
     expect(assets.get("/index.html")?.type).toMatch(/^text\/html/);
     expect(typeof assets.get("/app.js")?.body).toBe("string");
     expect(assets.get("/mascot-dark.gif")?.body).toBeInstanceOf(Buffer);
-    expect(assets.size).toBe(14);
+    expect(typeof assets.get("/settings.js")?.body).toBe("string");
+    expect(assets.size).toBe(15);
   });
 
   it("fails startup when the assets are missing", async () => {
