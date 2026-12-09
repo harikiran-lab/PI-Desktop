@@ -69,6 +69,9 @@ async function main(): Promise<void> {
         "  --webui-origin <list>     extra browser origins by DNS name, comma-separated (reverse proxy, hostname)",
         "  --webui-settings off      hide the browser Settings pages (providers, agent behavior)",
         "  --webui-remote-hosts off  refuse Desktop Remote Hosts on the WebUI port",
+        "  --webui-auth <mode>       pairing (default), password, or off (behind an SSO proxy only)",
+        "  --webui-username <name>   sign-in name; the password comes from PI_HOST_WEBUI_PASSWORD",
+        "  --webui-password-file <f> read the sign-in password from a file (Docker secret)",
         "  --project <list>          project folders to register, comma-separated",
         "  --projects-root <dir>     register each direct subfolder as a project",
         "",
@@ -81,7 +84,9 @@ async function main(): Promise<void> {
   const app = await startPiHost(config);
   process.stdout.write(`PI_HOST_READY ${JSON.stringify({ hostId: app.hostId, host: app.address.host, port: app.address.port, version: (await import("@pi-desktop/shared")).APP_VERSION })}\n`);
   if (app.webui) {
-    process.stdout.write(`PI_HOST_WEBUI_READY ${JSON.stringify({ origin: app.webui.origin, host: app.webui.address.host, port: app.webui.address.port })}\n`);
+    process.stdout.write(`PI_HOST_WEBUI_READY ${JSON.stringify({ origin: app.webui.origin, host: app.webui.address.host, port: app.webui.address.port, auth: app.webui.authMode })}\n`);
+  }
+  if (app.webui?.authMode === "pairing") {
     const issued = app.webui.issueCode();
     process.stdout.write(`PI_HOST_WEBUI_PAIRING_CODE ${JSON.stringify({ code: issued.value, expiresAt: new Date(issued.expiresAt).toISOString() })}\n`);
   }

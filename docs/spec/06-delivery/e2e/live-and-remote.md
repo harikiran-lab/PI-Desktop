@@ -1023,6 +1023,26 @@ fixtures; do not use a user's running instance.
   `apps/pi-host/src/racp-forward.test.ts`.
 - **Specs:** [LAN WebUI §8.1](../../01-product/03-lan-webui-mvp.md#81-headless-host-pi-host---webui).
 
+### E2E-WEBUI-headless-password-sign-in
+
+- **Preconditions:** pi-host with `--webui` and `PI_HOST_WEBUI_USERNAME` /
+  `PI_HOST_WEBUI_PASSWORD`; separately with `PI_HOST_WEBUI_AUTH=off`.
+- **Steps:** Read `/auth`. Sign in with a wrong password, then the right one;
+  read `/v1/me` with the cookie; sign out. Fail five times, then sign in
+  within and after the minute. Sign in 17 times. With sign-in off, read
+  `/v1/me` with no cookie, with a foreign `Host`, and POST without CSRF.
+- **Expected:** `/auth` reports `password`; no pairing code is printed; the
+  wrong password gets `LOGIN_FAILED` and no cookie; the right one gets a
+  device cookie that `/v1/me` accepts until sign-out. The sixth attempt gets
+  `RATE_LIMITED` until the minute ends. The 17th sign-in drops the oldest
+  device. With sign-in off `/v1/me` answers without a cookie, the foreign
+  `Host` gets `FORBIDDEN_ORIGIN`, the POST gets `CSRF`, and sign-out changes
+  nothing. Desktop answers `404` for `/auth` and `/login`.
+- **Automation:** `apps/desktop/test/lan-webui-login.test.mjs`; config rules in
+  `apps/pi-host/src/webui.test.ts`; a password container in
+  `docker/smoke-test.sh`.
+- **Specs:** [LAN WebUI §8.1](../../01-product/03-lan-webui-mvp.md#81-headless-host-pi-host---webui).
+
 ### E2E-WEBUI-docker-image-pair
 
 - **Preconditions:** The `Dockerfile` image built for linux/amd64; Docker on
