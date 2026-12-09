@@ -459,7 +459,7 @@ for an always-on machine or container
   WebUI lists configured models only (no discovery cache).
 - Desktop-only behavior (sidebar refresh, renderer notices) does not exist;
   pairings and organization live under the Host data directory.
-- The container image (`Dockerfile`, [`docker/`](../../../docker/README.md))
+- The container image (`Dockerfile`, `docker/README.md`)
   runs this mode as an unprivileged user with `/data` (Host data, 0700) and
   `/workspace` (`--projects-root`) volumes, binds `0.0.0.0:8080`, and requires
   `PI_HOST_WEBUI_ORIGINS` for every browser origin. `PI_HOST_PROVIDERS_FILE`
