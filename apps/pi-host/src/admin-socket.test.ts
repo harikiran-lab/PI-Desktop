@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Readable, Writable } from "node:stream";
 import type { ProviderImportPayload, ProviderPublic } from "@pi-desktop/shared";
-import { ADMIN_MAX_BYTES, adminSocketPath, prepareAdminDirectory, requestWebUiCode, sendAdminRequest, startAdminSocket, type AdminSocket } from "./admin-socket.js";
+import { ADMIN_MAX_BYTES, adminSocketPath, prepareAdminDirectory, requestRemotePairing, requestWebUiCode, sendAdminRequest, startAdminSocket, type AdminSocket } from "./admin-socket.js";
 import { readCapped, runProviderImport, type HostCaller } from "./provider-import.js";
 
 const initialCwd = process.cwd();
@@ -142,6 +142,28 @@ describe("provider import over the real owner-only admin socket", () => {
     running = true;
     expect(await requestWebUiCode(dataDir)).toEqual({ code: "042917", expiresAt: "2026-12-09T19:05:00.000Z" });
     expect(await rawRequest(server.path, JSON.stringify({ op: "webui.issueCode", extra: 1 }))).toEqual({ ok: false, code: "INVALID_REQUEST" });
+  });
+
+  it("mints a Remote Host pairing token, and never with extra fields", async () => {
+    const dataDir = await directory();
+    const issued: string[] = [];
+    const server = await startAdminSocket({
+      dataDir, getHost: () => null,
+      issuePairingToken: async () => {
+        issued.push("ppt1.fixture-remote-pairing-token");
+        return { token: "ppt1.fixture-remote-pairing-token", expiresAt: "2026-12-09T19:15:00.000Z" };
+      },
+    });
+    servers.push(server);
+    expect(await requestRemotePairing(dataDir)).toEqual({ token: "ppt1.fixture-remote-pairing-token", expiresAt: "2026-12-09T19:15:00.000Z" });
+    expect(await rawRequest(server.path, JSON.stringify({ op: "racp.issuePairingToken", lifetimeMs: 1 }))).toEqual({ ok: false, code: "INVALID_REQUEST" });
+    expect(issued).toHaveLength(1);
+  });
+
+  it("refuses a Remote Host pairing token when the Host cannot mint one", async () => {
+    const dataDir = await directory();
+    servers.push(await startAdminSocket({ dataDir, getHost: () => null }));
+    await expect(requestRemotePairing(dataDir)).rejects.toMatchObject({ code: "ADMIN_UNAVAILABLE" });
   });
 
   it("bounds request bytes and idle connections and cleans up on close", async () => {

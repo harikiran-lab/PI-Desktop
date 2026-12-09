@@ -2729,3 +2729,20 @@ textarea.instructions {
   justify-content: space-between;
   gap: 12px;
 }
+.copy-field {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.copy-field input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.copy-field button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

@@ -11,6 +11,9 @@
  * Browser Settings: a port-mapped IP Host admitted with no origin list, a
  * provider added and made the default through `/v1/settings` (its key refused
  * over plain HTTP), agent behavior saved, and that provider serving the turn.
+ * Remote Hosts: an RACP upgrade on the WebUI port refused for a LAN Host,
+ * paired over loopback with a Settings token, listing the browser's session;
+ * `pi-host remote-pair` prints a token.
  *
  * Uses `apps/pi-host/dist/cli.js` by default, or the bundle in
  * PI_HOST_E2E_BUNDLE. Build first: `pnpm --filter "@pi-desktop/pi-host..." build`,
@@ -24,6 +27,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { connect } from "node:net";
+
+import { RacpClient, wsClientTransport } from "../packages/racp/dist/index.js";
 
 const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const bundle = process.env.PI_HOST_E2E_BUNDLE;
@@ -103,6 +109,22 @@ async function run(args, input) {
 }
 
 /** Raw request so Host can be set, as a port mapping or proxy would. */
+/** First response line of a raw RACP-WS upgrade sent with the given Host header. */
+function rawUpgrade(port, host) {
+  return new Promise((resolveUpgrade, reject) => {
+    const socket = connect({ host: "127.0.0.1", port });
+    let text = "";
+    socket.setEncoding("utf8");
+    socket.on("data", (chunk) => { text += chunk; if (text.includes("\r\n")) socket.destroy(); });
+    socket.on("error", reject);
+    socket.on("close", () => resolveUpgrade(text.split("\r\n")[0]));
+    socket.on("connect", () => socket.write([
+      "GET /v1/racp/ws HTTP/1.1", `Host: ${host}`, "Connection: Upgrade", "Upgrade: websocket", "Sec-WebSocket-Version: 13",
+      "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Protocol: racp.v1", "Authorization: Bearer ppt1.refused", "", "",
+    ].join("\r\n")));
+  });
+}
+
 function raw(port, { method = "GET", path, host, origin, headers = {}, body }) {
   return new Promise((resolveRaw, reject) => {
     const req = httpRequest({ host: "127.0.0.1", port, method, path, headers: { Host: host, ...(origin ? { Origin: origin } : {}), ...headers } }, (response) => {
@@ -242,9 +264,31 @@ try {
   assert.deepEqual(requestedModels, ["settings-fixture", "settings-fixture"], "the default chosen in Settings served the turn");
   assert.equal(await readFile(join(project, "WEBUI.txt"), "utf8"), "headless-webui\n", "Bash ran once in the project");
 
+  // Desktop Remote Hosts through the WebUI port: refused over plain LAN HTTP,
+  // paired over loopback with a token from Settings, and the browser's
+  // conversation is listed over RACP. `pi-host remote-pair` mints one too.
+  assert.equal(await rawUpgrade(port, "10.20.30.40:8080"), "HTTP/1.1 403 Forbidden");
+  assert.equal((await phone.call("GET", "/v1/settings")).body.remoteHosts.available, true);
+  const minted = await phone.call("POST", "/v1/settings/remote-pairing", {});
+  assert.equal(minted.status, 200, JSON.stringify(minted.body));
+  const racpUrl = `ws://127.0.0.1:${port}${minted.body.path}`;
+  const pairing = new RacpClient({ transport: wsClientTransport({ url: racpUrl, token: minted.body.token }), client: { name: "webui-e2e", version: "0.0.0" }, requestTimeoutMs: 30_000 });
+  await pairing.connect();
+  const device = await pairing.request("connection/pair", { deviceLabel: "e2e desktop" });
+  await pairing.close();
+  assert.ok(device.deviceToken.startsWith("pdt1."), "pairing through the WebUI port mints a device token");
+  const desktop = new RacpClient({ transport: wsClientTransport({ url: racpUrl, token: device.deviceToken }), client: { name: "webui-e2e", version: "0.0.0" }, requestTimeoutMs: 30_000 });
+  await desktop.connect();
+  const remoteSessions = await desktop.request("session/list");
+  await desktop.close();
+  assert.ok(remoteSessions.sessions.some((session) => session.id === sessionId), "Remote Host lists the browser conversation");
+  const cliPairing = await run(["remote-pair", "--data-dir", dataDir]);
+  assert.equal(cliPairing.code, 0, cliPairing.output);
+  assert.match(cliPairing.output, /^PI_HOST_PAIRING_TOKEN \{"token":"ppt1\./m);
+
   assert.equal((await phone.call("POST", "/v1/logout")).status, 200);
   assert.equal((await phone.call("GET", "/v1/me")).status, 401);
-  console.log("PASS headless WebUI: ready/pairing output, pairing, origin checks, webui-code, projects root, provider import, browser Settings (provider, default model, behavior, plain-HTTP key refusal), session, approval, Bash once, transcript, logout");
+  console.log("PASS headless WebUI: ready/pairing output, pairing, origin checks, webui-code, projects root, provider import, browser Settings (provider, default model, behavior, plain-HTTP key refusal), Remote Hosts through the WebUI port, session, approval, Bash once, transcript, logout");
 } catch (error) {
   console.error(error);
   console.error(hostLog);

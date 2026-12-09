@@ -81,6 +81,25 @@ UI.
      `/v1/me` advertises it.
    Further Desktop settings (skills, MCP, subagents, modes, config sync,
    network, appearance) follow the same pattern in later changes.
+8. **Desktop Remote Hosts through the WebUI port.** A container usually
+   publishes only the WebUI port, while pi-host's RACP listener binds
+   loopback. The pi-host WebUI listener therefore forwards RACP-WS upgrades
+   on `/v1/racp/ws` to that loopback listener (`racpUpgrade` in
+   `createLanServer`; pi-host passes it unless `--webui-remote-hosts off`,
+   Desktop never does). Rules (security spec §3.5):
+   - Forward only for the `secure` (trusted `https://` origin behind a TLS
+     proxy) or `loopback` (SSH tunnel, loopback port mapping) transport, the
+     same rule as typed API keys; plain LAN HTTP gets `403`.
+   - The RACP listener still authenticates the bearer token itself; the
+     forward adds no credential and changes no RACP contract.
+   - Pairing tokens come from the owner-only admin socket
+     (`pi-host remote-pair`) or from WebUI Settings ("Connect PI Desktop"),
+     the latter only over `secure` or `loopback`.
+   - Desktop needs no change: its Remote Hosts form already takes a
+     `ws://`/`wss://` URL and a pairing token.
+   Rejected: publishing the RACP port itself (a second port, and plain `ws://`
+   on the LAN would violate security §5.1); terminating TLS inside pi-host
+   (certificate management belongs to the proxy the deployment already has).
 
 ## Consequences
 
@@ -96,6 +115,10 @@ UI.
   providers file; providers are added in the browser over HTTPS or localhost.
 - Settings that control the Desktop machine itself (voice dictation, keep
   awake, window/tray/macOS options, remote SSH hosts) are not offered headless.
+- The same container can be added to PI Desktop as a Remote Host, so its
+  conversations show in Desktop, without SSH, over HTTPS or an SSH tunnel.
+  The RACP listener becomes reachable from outside the container through the
+  WebUI port; it stays bearer-authenticated, and plain LAN HTTP is refused.
 
 ## Delivery
 

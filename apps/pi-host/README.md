@@ -83,6 +83,7 @@ API call needs a device paired with a one-time code; see
 pi-host --webui --webui-host 0.0.0.0 --webui-port 8080 --projects-root ~/projects
 # stdout: PI_HOST_WEBUI_READY {...} and PI_HOST_WEBUI_PAIRING_CODE {"code":"123456",...}
 pi-host webui-code                          # a fresh code from the running Host
+pi-host remote-pair                         # a pairing token for PI Desktop Remote Hosts
 pi-host provider-import < providers.json    # optional: configure models from a file
 ```
 
@@ -92,11 +93,19 @@ managed in the page under Settings ([§8.2](../../docs/spec/01-product/03-lan-we
 `--webui-settings off` hides them. API keys are accepted only over HTTPS or
 `localhost`. For a hostname, pass `--webui-origin http://nas.local:8080`.
 
+PI Desktop can add the same Host under Remote Hosts through the WebUI port:
+`wss://<https origin>/v1/racp/ws` behind a TLS proxy, or
+`ws://localhost:<port>/v1/racp/ws` through an SSH tunnel; plain `ws://` to a
+LAN address is refused. The pairing token comes from Settings → Connect PI
+Desktop or `pi-host remote-pair`; `--webui-remote-hosts off` turns this off
+([§8.3](../../docs/spec/01-product/03-lan-webui-mvp.md#83-desktop-remote-hosts-through-the-webui-port-headless-host)).
+
 Behind a TLS reverse proxy, pass its public origin (`--webui-origin
 https://pi.example.com`) and keep the proxy's `Host` header unchanged. Page
 assets come from `webui/` in the bundle, or `dist-webui/` after `pnpm build`.
 `pnpm test:e2e:headless-webui` covers pairing, origins, browser Settings, a
-chat turn and a browser tool approval against a real Host.
+chat turn, a browser tool approval and Remote Host pairing through the WebUI
+port against a real Host.
 
 A container image for this mode is built from the repository `Dockerfile`;
 see [docker/README.md](../../docker/README.md).

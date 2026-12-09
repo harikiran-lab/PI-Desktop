@@ -1,4 +1,5 @@
 import {
+  RACP_WS_PATH,
   APP_VERSION,
   COMMAND_SHELL_IDS,
   HEADER_VALUE_ALLOWED,
@@ -38,6 +39,11 @@ export type LanSettingsDeps = {
   /** Called after any provider or default-model change, so cached launches refresh. */
   providersChanged?(providerId?: string): Promise<void> | void;
   version?: string;
+  /**
+   * Mint a single-use RACP pairing token for Desktop Remote Hosts. Absent:
+   * the Host does not accept Remote Hosts through this listener.
+   */
+  remotePairing?(): Promise<{ token: string; expiresAt: string }>;
 };
 
 const MAX_MODELS = 64;
@@ -221,7 +227,16 @@ export function createLanSettings(deps: LanSettingsDeps): LanSettingsHandler {
       shells: shells?.choices.map(({ id, label, available, isDefault }) => ({ id, label, available, isDefault })) ?? [],
       modes: BUILTIN_MODES,
       permissionModes: GLOBAL_PERMISSION_MODES,
+      remoteHosts: { available: Boolean(deps.remotePairing), path: RACP_WS_PATH },
     };
+  }
+
+  /** The token is a bearer credential: never minted for, or shown over, plain HTTP. */
+  async function remotePairing(transport: LanTransport) {
+    if (!deps.remotePairing) throw new LanError(404, "NOT_FOUND");
+    if (transport === "plain") throw new LanError(403, "INSECURE_TRANSPORT");
+    const issued = await deps.remotePairing();
+    return { token: issued.token, expiresAt: issued.expiresAt, path: RACP_WS_PATH };
   }
 
   async function providers() {
@@ -373,6 +388,7 @@ export function createLanSettings(deps: LanSettingsDeps): LanSettingsHandler {
         if (resource === "providers" && id && action === "key") return setKey(id, body, transport);
         if (resource === "providers" && id && action === "delete") return deleteProvider(id);
         if (resource === "providers" && id && action === "test") return testProvider(id);
+        if (resource === "remote-pairing" && !id) return remotePairing(transport);
       }
       throw new LanError(404, "NOT_FOUND");
     },

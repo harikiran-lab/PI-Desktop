@@ -55,6 +55,7 @@ Do not publish the port to the internet without a TLS proxy in front of it.
 | --- | --- | --- |
 | `PI_HOST_WEBUI_ORIGINS` | (none) | Extra browser origins by DNS name (hostname, HTTPS proxy), comma-separated |
 | `PI_HOST_WEBUI_SETTINGS` | on | `0` hides the browser Settings pages |
+| `PI_HOST_WEBUI_REMOTE_HOSTS` | on | `0` refuses PI Desktop Remote Hosts on the WebUI port |
 | `PI_HOST_WEBUI_PORT` | `8080` | Port inside the container |
 | `PI_HOST_WEBUI_BIND` | `0.0.0.0` | Bind address inside the container |
 | `PI_HOST_PROJECTS_ROOT` | `/workspace` | Each direct subfolder is registered as a project at start |
@@ -101,6 +102,35 @@ container:
 docker exec -i pi-webui pi-host provider-import < providers.json
 ```
 
+## Use it from PI Desktop (Remote Hosts)
+
+PI Desktop can add this container as a Remote Host, so its projects and
+conversations show in the Desktop app next to your local ones. It uses the
+same port as the browser; no second port is published.
+
+Desktop sends an access token, so it connects only over an encrypted path:
+
+- **HTTPS proxy.** Put a TLS reverse proxy in front that passes WebSocket
+  upgrades (Caddy does by default; nginx needs `proxy_http_version 1.1` and the
+  `Upgrade`/`Connection` headers), and list its address in
+  `PI_HOST_WEBUI_ORIGINS`, e.g. `https://pi.example.com`. Desktop's address is
+  `wss://pi.example.com/v1/racp/ws`.
+- **SSH tunnel.** On the Desktop machine run
+  `ssh -L 8080:localhost:8080 <server>` and use
+  `ws://localhost:8080/v1/racp/ws`.
+
+Plain `ws://` to a LAN address is refused.
+
+To pair, open the web UI through that same HTTPS address or tunnel, go to
+**Settings → Connect PI Desktop** and choose **Create pairing token**; or run
+
+```sh
+docker exec pi-webui pi-host remote-pair
+```
+
+Then in PI Desktop open **Settings → Remote Hosts → Add host** and paste the
+address and the token. The token works once and expires after 10 minutes.
+
 ## Build locally
 
 ```sh
@@ -111,6 +141,7 @@ IMAGE_TAG=pi-desktop-webui sh docker/smoke-test.sh
 The smoke test starts the image with no origin list and checks the bundle, the
 non-root user, the owner-only `/data`, the served page, the Host guard, a
 port-mapped LAN address, pairing with the logged code, project registration,
-the Settings API, `pi-host webui-code` and a clean stop. The
+the Settings API, the Remote Hosts forward (refused for a LAN address),
+`pi-host remote-pair`, `pi-host webui-code` and a clean stop. The
 `.github/workflows/docker-image.yml` workflow runs it on every build. It
 builds on pull requests, and pushes to GHCR on `main` and `v*` tags.

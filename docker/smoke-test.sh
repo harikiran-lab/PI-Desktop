@@ -5,8 +5,8 @@
 #
 # Starts the image with a published port, checks the bundle, the non-root
 # user, owner-only /data, the served page, the Host guard, that the API needs
-# pairing, pairing with the logged code, browser Settings, and
-# `pi-host webui-code`. No origin list or providers file is given: the
+# pairing, pairing with the logged code, browser Settings, the Remote Hosts
+# forward, `pi-host remote-pair` and `pi-host webui-code`. No origin list or providers file is given: the
 # zero-configuration start is what is under test.
 set -eu
 
@@ -72,9 +72,19 @@ curl -fsS -b "$jar" -H "Origin: $origin" "$origin/v1/settings/providers" | grep 
   || fail "Settings providers not readable"
 curl -fsS "$origin/settings.js" | grep -q 'createLanSettings' || fail "settings.js not served"
 
+# Desktop Remote Hosts through the same port: refused for a LAN Host (plain
+# HTTP), forwarded for loopback to the RACP listener, which checks the token.
+upgrade() { status --max-time 5 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+  -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H 'Sec-WebSocket-Protocol: pi-racp.v1.jsonrpc' \
+  -H 'Authorization: Bearer ppt1.not-a-real-token' "$@" "$origin/v1/racp/ws"; }
+[ "$(upgrade -H 'Host: 192.168.1.10:8080')" = 403 ] || fail "Remote Host upgrade accepted over plain LAN HTTP"
+[ "$(upgrade)" = 401 ] || fail "Remote Host upgrade not forwarded to the RACP listener"
+docker exec "$name" pi-host remote-pair | grep -Eq '^PI_HOST_PAIRING_TOKEN \{"token":"ppt1\.' \
+  || fail "remote-pair did not print a token"
+
 docker exec "$name" pi-host webui-code | grep -Eq '^PI_HOST_WEBUI_PAIRING_CODE \{"code":"[0-9]{6}"' \
   || fail "webui-code did not print a code"
 
 docker stop -t 20 "$name" >/dev/null
 [ "$(docker inspect -f '{{.State.ExitCode}}' "$name")" = 0 ] || fail "unclean shutdown"
-echo "PASS docker smoke: bundle, non-root, /data 0700, page, Host guard, zero-config origins, pairing, projects, Settings, webui-code, clean stop"
+echo "PASS docker smoke: bundle, non-root, /data 0700, page, Host guard, zero-config origins, pairing, projects, Settings, Remote Hosts, webui-code, clean stop"

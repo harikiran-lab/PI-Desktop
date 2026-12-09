@@ -5,7 +5,7 @@
 "use strict";
 
 (() => {
-  const { el, icon } = window.LanKit;
+  const { el, icon, copyText } = window.LanKit;
 
   const STRINGS = {
     en: {
@@ -82,6 +82,17 @@
       transport_secure: "HTTPS",
       transport_loopback: "This machine (localhost)",
       transport_plain: "Plain HTTP on the network",
+      remote: "Connect PI Desktop",
+      remoteHint: "Pair the PI Desktop app with this Host. Its projects and conversations then appear in Desktop under Remote Hosts.",
+      remotePlain: "Desktop can only connect over HTTPS or an SSH tunnel, because its access token must not cross the network in plain text. Open this page through your HTTPS address, or run `ssh -L 8080:localhost:8080 <server>` and open http://localhost:8080.",
+      remoteOff: "This Host does not accept Remote Hosts on this port.",
+      remoteCreate: "Create pairing token",
+      remoteAddress: "Host address",
+      remoteToken: "Pairing token",
+      remoteSteps: "In PI Desktop open Settings, then Remote Hosts, choose Add host, and paste the address and token. The token works once and expires at {time}.",
+      remoteTunnelNote: "Desktop must reach this same address. Through an SSH tunnel, run Desktop on the machine that holds the tunnel.",
+      copy: "Copy",
+      copied: "Copied",
     },
     "zh-CN": {
       settings: "设置",
@@ -157,6 +168,17 @@
       transport_secure: "HTTPS",
       transport_loopback: "本机（localhost）",
       transport_plain: "局域网明文 HTTP",
+      remote: "连接 PI Desktop",
+      remoteHint: "将 PI Desktop 应用与此主机配对。之后它的项目和对话会出现在桌面端的“远程主机”中。",
+      remotePlain: "桌面端只能通过 HTTPS 或 SSH 隧道连接，因为它的访问令牌不能以明文经过网络。请通过 HTTPS 地址打开此页面，或运行 `ssh -L 8080:localhost:8080 <server>` 后打开 http://localhost:8080。",
+      remoteOff: "此主机未在该端口上接受远程主机连接。",
+      remoteCreate: "创建配对令牌",
+      remoteAddress: "主机地址",
+      remoteToken: "配对令牌",
+      remoteSteps: "在 PI Desktop 中打开设置 → 远程主机 → 添加主机，粘贴地址和令牌。令牌只能使用一次，于 {time} 过期。",
+      remoteTunnelNote: "桌面端必须能访问同一地址。使用 SSH 隧道时，请在建立隧道的电脑上运行桌面端。",
+      copy: "复制",
+      copied: "已复制",
     },
   };
   const BEHAVIOR_SWITCHES = ["infiniteProviderRetry", "codemodeEnabled"];
@@ -223,6 +245,7 @@
           navRow("#/settings/providers", "pair", t("providers")),
           navRow("#/settings/behavior", "tool", t("behavior")),
           navRow("#/settings/instructions", "pencil", t("instructions")),
+          overview.remoteHosts?.available ? navRow("#/settings/remote", "laptop", t("remote")) : null,
           navRow("#/settings/about", "laptop", t("about"), `${t("version")} ${overview.version}`),
         ]),
       ];
@@ -504,6 +527,44 @@
       return ["settings:instructions", deps.header({ title: t("instructions"), backTo: "#/settings", large: true }), form];
     }
 
+    // ---------- connect Desktop (Remote Hosts) ----------
+    async function renderRemote() {
+      const overview = await deps.api("GET", "/v1/settings");
+      const header = deps.header({ title: t("remote"), backTo: "#/settings", large: true });
+      if (!overview.remoteHosts?.available) return ["settings:remote", header, group("", [], t("remoteOff"))];
+      if (overview.transport === "plain") return ["settings:remote", header, group("", [el("p", { class: "hint", text: t("remotePlain") })], t("remoteHint"))];
+      const copyField = (id, label, value) => {
+        const input = el("input", { id, class: "input", readonly: true, spellcheck: "false" });
+        input.value = value;
+        const button = el("button", { type: "button", class: "secondary", "aria-label": `${t("copy")} ${label}` }, [icon("copy", "sm"), el("span", { text: t("copy") })]);
+        button.addEventListener("click", async () => {
+          if (await copyText(value)) deps.notify(t("copied"));
+        });
+        return field(id, label, el("div", { class: "copy-field" }, [input, button]));
+      };
+      const result = el("div", { class: "settings-form-part" });
+      const create = el("button", { type: "button", class: "primary", text: t("remoteCreate") });
+      create.addEventListener("click", async () => {
+        create.disabled = true;
+        try {
+          const issued = await deps.api("POST", "/v1/settings/remote-pairing", {});
+          const url = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${issued.path}`;
+          const time = new Date(issued.expiresAt).toLocaleTimeString(deps.lang, { hour: "2-digit", minute: "2-digit" });
+          result.replaceChildren(
+            copyField("remote-address", t("remoteAddress"), url),
+            copyField("remote-token", t("remoteToken"), issued.token),
+            el("p", { class: "field-hint", text: t("remoteSteps", { time }) }),
+            location.protocol === "https:" ? null : el("p", { class: "field-hint", text: t("remoteTunnelNote") }),
+          );
+        } catch (error) {
+          fail(error);
+        } finally {
+          create.disabled = false;
+        }
+      });
+      return ["settings:remote", header, group("", [el("div", { class: "settings-actions" }, create), result], t("remoteHint"))];
+    }
+
     // ---------- about ----------
     async function renderAbout() {
       const overview = await deps.api("GET", "/v1/settings");
@@ -526,6 +587,7 @@
           : section === "behavior" ? await renderBehavior()
           : section === "instructions" ? await renderInstructions()
           : section === "about" ? await renderAbout()
+          : section === "remote" ? await renderRemote()
           : await renderIndex();
         if (!isCurrent(token)) return undefined;
         const [view, ...nodes] = parts;
