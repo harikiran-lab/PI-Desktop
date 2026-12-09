@@ -47,6 +47,7 @@ const ASSET_TYPES: ReadonlyArray<readonly [string, string]> = [
   ["rail.js", "text/javascript; charset=utf-8"],
   ["compose.js", "text/javascript; charset=utf-8"],
   ["settings.js", "text/javascript; charset=utf-8"],
+  ["settings-agents.js", "text/javascript; charset=utf-8"],
   ["styles.css", "text/css; charset=utf-8"],
   ["mascot-dark.gif", "image/gif"],
   ["mascot-light.gif", "image/gif"],
@@ -113,6 +114,17 @@ export type PiHostWebUi = {
 };
 
 /** The global AGENTS.md every session reads, as Desktop's Instructions page edits it. */
+async function shippedSubagents(log: HostLogger): Promise<Array<{ name: string; description: string }>> {
+  try {
+    const { loadSubagentDefinitions } = await import("@pi-desktop/agent-runtime");
+    const { builtins } = await loadSubagentDefinitions(null, { userDocuments: [] });
+    return builtins.map(({ name, description }) => ({ name, description }));
+  } catch (error) {
+    log("warn", "builtin subagents unavailable", { error: String(error) });
+    return [];
+  }
+}
+
 async function globalInstructions(path?: string) {
   const file = path ?? (await import("@pi-desktop/agent-runtime")).globalInstructionPath();
   return {
@@ -260,6 +272,8 @@ export async function startPiHostWebUi(options: PiHostWebUiOptions): Promise<PiH
     notifyDesktop: () => undefined,
   });
 
+  // The shipped subagents are fixed for this build; their switch lives in host-core.
+  const builtinSubagents = options.settings === false ? [] : await shippedSubagents(log);
   const settings = options.settings === false ? undefined : createLanSettings({
     getHost: options.getHost,
     instructions: await globalInstructions(options.globalInstructionsPath),
@@ -267,6 +281,7 @@ export async function startPiHostWebUi(options: PiHostWebUiOptions): Promise<PiH
       await options.getSidecar()?.call("agent.invalidateCacheWarming", providerId ? { providerId } : {}).catch(() => undefined);
     },
     ...(options.remoteHosts ? { remotePairing: options.remoteHosts.issuePairingToken } : {}),
+    agents: { builtinSubagents: () => builtinSubagents },
   });
 
   const store = createLanStateStore(options.dataDir);

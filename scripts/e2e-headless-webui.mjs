@@ -14,6 +14,9 @@
  * Remote Hosts: an RACP upgrade on the WebUI port refused for a LAN Host,
  * paired over loopback with a Settings token, listing the browser's session;
  * `pi-host remote-pair` prints a token.
+ * Skills and subagents: a global skill and a subagent created in Settings are
+ * stored under the Host user's home, a shipped subagent is switched off, and
+ * the next turn's system prompt offers the skill.
  *
  * Uses `apps/pi-host/dist/cli.js` by default, or the bundle in
  * PI_HOST_E2E_BUNDLE. Build first: `pnpm --filter "@pi-desktop/pi-host..." build`,
@@ -43,11 +46,16 @@ await mkdir(dataDir, { mode: 0o700 });
 await mkdir(project, { recursive: true });
 await writeFile(join(project, "README.md"), "headless webui fixture\n");
 const dnsFixture = fileURLToPath(new URL("./e2e/remote-mvp-dns.mjs", import.meta.url));
-const env = { ...process.env, NODE_OPTIONS: `--import=${dnsFixture}`, HTTP_PROXY: "", HTTPS_PROXY: "", ALL_PROXY: "", NO_PROXY: "*", PI_HOST_CORE_BIN: hostCore };
+const home = join(root, "home");
+await mkdir(home, { mode: 0o700 });
+// The agent's global skills and subagents live under the user's home: keep the
+// run's own home so the developer's real ~/.agents is never read or written.
+const env = { ...process.env, HOME: home, USERPROFILE: home, NODE_OPTIONS: `--import=${dnsFixture}`, HTTP_PROXY: "", HTTPS_PROXY: "", ALL_PROXY: "", NO_PROXY: "*", PI_HOST_CORE_BIN: hostCore };
 
 let calls = 0;
 let fixtureFailure;
 const requestedModels = [];
+const systemPrompts = [];
 const model = createServer(async (req, res) => {
   try {
     let body = "";
@@ -55,6 +63,7 @@ const model = createServer(async (req, res) => {
     const input = JSON.parse(body);
     calls++;
     requestedModels.push(input.model);
+    systemPrompts.push(JSON.stringify(input.messages.filter((message) => message.role === "system" || message.role === "developer")));
     const frame = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({
       id: `webui-${calls}`, object: "chat.completion.chunk", created: 1, model: input.model,
       choices: [{ index: 0, delta, finish_reason }],
@@ -241,6 +250,21 @@ try {
   assert.equal(listedProviders.defaultModel.providerId, providerId);
   assert.ok(listedProviders.providers.some((row) => row.name === "WebUI fixture"), "the providers file still imports");
 
+  // Skills and subagents: stored where the headless launch reads them.
+  assert.equal(overview.agents, true);
+  const skill = await phone.call("POST", "/v1/settings/skills", { name: "Release notes", description: "WEBUI_SKILL_MARKER writes release notes", body: "# Release notes\n\nList the changes.\n" });
+  assert.equal(skill.status, 200, JSON.stringify(skill.body));
+  assert.ok((await phone.call("GET", "/v1/settings/skills")).body.skills.some((row) => row.id === skill.body.skill.id));
+  const subagent = await phone.call("POST", "/v1/settings/subagents", { name: "webui-reviewer", description: "Reviews diffs", body: "Review the diff.", tools: ["Read", "Grep"] });
+  assert.equal(subagent.status, 200, JSON.stringify(subagent.body));
+  const subagentList = (await phone.call("GET", "/v1/settings/subagents")).body;
+  assert.ok(subagentList.subagents.some((row) => row.name === "webui-reviewer"));
+  assert.ok(subagentList.builtins.length > 0, "shipped subagents listed");
+  const builtin = subagentList.builtins[0].name;
+  assert.equal((await phone.call("POST", `/v1/settings/subagents/builtins/${builtin}`, { enabled: false })).status, 200);
+  assert.equal((await phone.call("GET", "/v1/settings/subagents")).body.builtins.find((row) => row.name === builtin).enabled, false);
+  assert.equal((await phone.call("POST", "/v1/settings/subagents", { name: "x", description: "y", body: "z", tools: ["NotATool"] })).status, 400);
+
   const created = await phone.call("POST", "/v1/sessions", { projectId: listed.id });
   assert.equal(created.status, 200, JSON.stringify(created.body));
   const sessionId = created.body.id;
@@ -262,6 +286,7 @@ try {
   assert.equal(fixtureFailure, undefined);
   assert.equal(calls, 2, "no model request replay");
   assert.deepEqual(requestedModels, ["settings-fixture", "settings-fixture"], "the default chosen in Settings served the turn");
+  assert.ok(systemPrompts[0].includes("WEBUI_SKILL_MARKER"), "the skill created in Settings is offered to the turn");
   assert.equal(await readFile(join(project, "WEBUI.txt"), "utf8"), "headless-webui\n", "Bash ran once in the project");
 
   // Desktop Remote Hosts through the WebUI port: refused over plain LAN HTTP,
@@ -288,7 +313,7 @@ try {
 
   assert.equal((await phone.call("POST", "/v1/logout")).status, 200);
   assert.equal((await phone.call("GET", "/v1/me")).status, 401);
-  console.log("PASS headless WebUI: ready/pairing output, pairing, origin checks, webui-code, projects root, provider import, browser Settings (provider, default model, behavior, plain-HTTP key refusal), Remote Hosts through the WebUI port, session, approval, Bash once, transcript, logout");
+  console.log("PASS headless WebUI: ready/pairing output, pairing, origin checks, webui-code, projects root, provider import, browser Settings (provider, default model, behavior, plain-HTTP key refusal, skills, subagents), Remote Hosts through the WebUI port, session, approval, Bash once, transcript, logout");
 } catch (error) {
   console.error(error);
   console.error(hostLog);
