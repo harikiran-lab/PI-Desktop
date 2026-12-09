@@ -21,6 +21,8 @@ import { createHostOperations } from "./host-operations.js";
 import { createLogger, type HostLogger } from "./logger.js";
 import { TerminalService, loadPty } from "./terminal.js";
 import { prepareAdminDirectory, startAdminSocket } from "./admin-socket.js";
+import { projectCandidates, registerProjects } from "./projects.js";
+import { resolveWebUiAssetsDir, startPiHostWebUi, type PiHostWebUi } from "./webui.js";
 
 export type PiHostApp = {
   hostId: string;
@@ -32,8 +34,12 @@ export type PiHostApp = {
   log: HostLogger;
   /** Mint a single-use pairing token for the bootstrap channel. */
   issuePairingToken(lifetimeMs: number): Promise<{ token: string; expiresAt: string }>;
+  /** The LAN WebUI listener, when enabled. */
+  webui: PiHostWebUi | null;
   stop(): Promise<void>;
 };
+
+const UNSPECIFIED_ADDRESSES = new Set(["0.0.0.0", "::", "[::]"]);
 
 const APPROVAL_REQUEST_TIMEOUT_MS = 30 * 60 * 1000;
 
@@ -209,7 +215,17 @@ export async function startPiHost(config: PiHostConfig, options: { log?: HostLog
   });
 
   // Claim the owner-only channel before spawning the sole SQLite writer.
-  const admin = process.platform === "win32" ? undefined : await startAdminSocket({ dataDir: config.dataDir, getHost, log });
+  const webuiRef: { current: PiHostWebUi | null } = { current: null };
+  // A wildcard bind is reachable only through a port mapping or proxy, whose
+  // browser Host never equals 0.0.0.0; without a trusted origin nothing could pair.
+  if (config.webui && UNSPECIFIED_ADDRESSES.has(config.webui.host) && config.webui.trustedOrigins.length === 0) {
+    throw Object.assign(new Error("a wildcard WebUI bind needs at least one --webui-origin"), { errorCode: "INVALID_ARGUMENT" });
+  }
+  const webuiAssets = config.webui ? resolveWebUiAssetsDir() : null;
+  const admin = process.platform === "win32" ? undefined : await startAdminSocket({
+    dataDir: config.dataDir, getHost, log,
+    issueWebUiCode: () => webuiRef.current?.issueCode() ?? null,
+  });
   try {
     await startHost();
     await startSidecar();
@@ -277,7 +293,40 @@ export async function startPiHost(config: PiHostConfig, options: { log?: HostLog
     await state.host?.dispose();
     throw error;
   }
-  log("info", "pi-host ready", { hostId, host: binding.address.host, port: binding.address.port, version: APP_VERSION, terminal: Boolean(terminal) });
+  if (config.webui && webuiAssets) {
+    try {
+      const host = getHost();
+      if (host) await registerProjects(host, await projectCandidates(config.projects, config.projectsRoot), log);
+      webuiRef.current = await startPiHostWebUi({
+        dataDir: config.dataDir,
+        host: config.webui.host,
+        port: config.webui.port,
+        trustedOrigins: config.webui.trustedOrigins,
+        assetsDir: webuiAssets,
+        getHost,
+        getSidecar,
+        agentHost,
+        runtime,
+        listPendingTools: (sessionId) => listPendingToolRequests(getHost, sessionId),
+        log,
+      });
+      const webui = webuiRef.current;
+      runtime.onEvent((envelope) => webui.ingest(envelope));
+    } catch (error) {
+      state.stopping = true;
+      await admin?.close();
+      server.close();
+      await binding.close();
+      await terminal?.closeAll();
+      plans.dispose();
+      agentHost.dispose();
+      await runtime.dispose();
+      await state.sidecar?.dispose();
+      await state.host?.dispose();
+      throw error;
+    }
+  }
+  log("info", "pi-host ready", { hostId, host: binding.address.host, port: binding.address.port, version: APP_VERSION, terminal: Boolean(terminal), webui: Boolean(webuiRef.current) });
 
   return {
     hostId,
@@ -288,11 +337,13 @@ export async function startPiHost(config: PiHostConfig, options: { log?: HostLog
     server,
     log,
     issuePairingToken: (lifetimeMs) => authenticator.issuePairingToken(lifetimeMs),
+    webui: webuiRef.current,
     async stop() {
       if (state.stopping) return;
       state.stopping = true;
       log("info", "pi-host stopping");
       await admin?.close();
+      await webuiRef.current?.stop();
       server.close();
       await binding.close();
       await terminal?.closeAll();

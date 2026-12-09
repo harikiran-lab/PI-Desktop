@@ -1,0 +1,284 @@
+import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import type { AgentHost, Principal } from "@pi-desktop/agent-host";
+import type { RuntimeService } from "@pi-desktop/host-runtime";
+import {
+  createLanServer,
+  createLanStateStore,
+  createLanWorkspace,
+  getLanOrganization,
+  type LanAsset,
+  type LanBridge,
+  type LanHost,
+  type LanSavedState,
+} from "@pi-desktop/lan-webui";
+import type { AgentEventEnvelope, PendingInteractiveRequests, ToolPermissionRequest } from "@pi-desktop/shared";
+
+import type { HostLogger } from "./logger.js";
+
+/** The owner principal for edge operations the Host performs on its own behalf. */
+const WEBUI_OWNER: Principal = { subject: "pi-host-webui", roles: ["owner"], pairedDevice: true };
+const MAX_PENDING_INTERACTIVE = 50;
+
+/** Internal operation names; the workspace treats them as opaque channel ids. */
+const CHANNELS = {
+  sessionCreate: "webui.session.create",
+  sessionConfigure: "webui.session.configure",
+  sessionRename: "webui.session.rename",
+  projectGroupRename: "webui.project.group.rename",
+  agentAbort: "webui.agent.abort",
+  toolResolvePermission: "webui.tool.resolvePermission",
+} as const;
+
+/** File name → content type of every page asset, as the Desktop serves them. */
+const ASSET_TYPES: ReadonlyArray<readonly [string, string]> = [
+  ["index.html", "text/html; charset=utf-8"],
+  ["app.js", "text/javascript; charset=utf-8"],
+  ["locale.js", "text/javascript; charset=utf-8"],
+  ["kit.js", "text/javascript; charset=utf-8"],
+  ["markdown.js", "text/javascript; charset=utf-8"],
+  ["model-picker.js", "text/javascript; charset=utf-8"],
+  ["attachments.js", "text/javascript; charset=utf-8"],
+  ["rail.js", "text/javascript; charset=utf-8"],
+  ["compose.js", "text/javascript; charset=utf-8"],
+  ["styles.css", "text/css; charset=utf-8"],
+  ["mascot-dark.gif", "image/gif"],
+  ["mascot-light.gif", "image/gif"],
+  ["mascot-still-dark.png", "image/png"],
+  ["mascot-still-light.png", "image/png"],
+];
+
+/** Where the bundle and a source checkout keep the page assets, first hit wins. */
+export function webUiAssetCandidates(root = dirname(fileURLToPath(import.meta.url))): string[] {
+  return [
+    process.env.PI_HOST_WEBUI_ASSETS ?? "",
+    join(root, "webui"),
+    join(root, "../webui"),
+    join(root, "../dist-webui"),
+  ].filter(Boolean);
+}
+
+/** Read every page asset once; a missing file fails startup instead of serving a broken page. */
+export async function loadWebUiAssets(dir: string): Promise<ReadonlyMap<string, LanAsset>> {
+  const assets = new Map<string, LanAsset>();
+  for (const [name, type] of ASSET_TYPES) {
+    const body = await readFile(join(dir, name));
+    assets.set(`/${name}`, { type, body: type.startsWith("image/") ? body : body.toString("utf8") });
+  }
+  return assets;
+}
+
+export function resolveWebUiAssetsDir(candidates = webUiAssetCandidates()): string {
+  for (const candidate of candidates) {
+    if (existsSync(join(candidate, "index.html"))) return resolve(candidate);
+  }
+  throw Object.assign(new Error(`LAN WebUI assets not found; tried ${candidates.join(", ")}`), { errorCode: "HOST_BOOTSTRAP_FAILED" });
+}
+
+export type PiHostWebUiOptions = {
+  dataDir: string;
+  host: string;
+  port: number;
+  trustedOrigins: readonly string[];
+  assetsDir: string;
+  getHost(): LanHost | null;
+  getSidecar(): { call(method: string, params?: Record<string, unknown>): Promise<unknown> } | null;
+  agentHost: AgentHost;
+  runtime: RuntimeService;
+  listPendingTools(sessionId: string): Promise<Array<ToolPermissionRequest & { createdAt?: string; expiresAt?: string }>>;
+  log: HostLogger;
+};
+
+export type PiHostWebUi = {
+  origin: string;
+  address: { host: string; port: number };
+  issueCode(): { value: string; expiresAt: number };
+  ingest(envelope: AgentEventEnvelope): void;
+  stop(): Promise<void>;
+};
+
+/** Serialize mutations per session, as Desktop's session operations do. */
+function sessionOperations() {
+  const tails = new Map<string, Promise<void>>();
+  return async (sessionId: string): Promise<() => void> => {
+    const id = sessionId.trim();
+    const previous = tails.get(id) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((done) => {
+      release = done;
+    });
+    const tail = previous.then(() => current);
+    tails.set(id, tail);
+    await previous;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      release();
+      if (tails.get(id) === tail) tails.delete(id);
+    };
+  };
+}
+
+function requireHost(getHost: () => LanHost | null): LanHost {
+  const host = getHost();
+  if (!host) throw Object.assign(new Error("host unavailable"), { errorCode: "HOST_UNAVAILABLE" });
+  return host;
+}
+
+/**
+ * Serve the LAN WebUI from the headless Host. The edge, pairing and browser
+ * workspace are the shared `@pi-desktop/lan-webui` implementation; this module
+ * only supplies the Host-side operations Desktop would answer over IPC.
+ */
+export async function startPiHostWebUi(options: PiHostWebUiOptions): Promise<PiHostWebUi> {
+  const { agentHost, runtime, log } = options;
+  const acquireSessionOperation = sessionOperations();
+  const assets = await loadWebUiAssets(options.assetsDir);
+
+  const bridge: LanBridge = {
+    agentHost,
+    queue: {
+      list: (sessionId) => agentHost.queueEntries(sessionId).map((entry) => ({
+        id: entry.turn.id,
+        content: entry.content,
+        ...(entry.attachments ? { attachments: entry.attachments } : {}),
+      })),
+      async remove(turnId) {
+        await agentHost.cancelTurn(WEBUI_OWNER, turnId);
+      },
+    },
+    async pendingInteractiveRequests(sessionId): Promise<PendingInteractiveRequests> {
+      const asks = agentHost.pendingInputRequests(sessionId).slice(0, MAX_PENDING_INTERACTIVE).map((entry) => entry.original);
+      const pending = await options.listPendingTools(sessionId);
+      return {
+        asks,
+        permissions: pending.slice(0, MAX_PENDING_INTERACTIVE).map(({ createdAt: _createdAt, expiresAt: _expiresAt, ...request }) => request),
+      };
+    },
+  };
+
+  async function invoke(channel: string, args: unknown[]): Promise<unknown> {
+    const host = requireHost(options.getHost);
+    switch (channel) {
+      case CHANNELS.sessionCreate: {
+        const input = (args[0] ?? {}) as { projectPath?: string };
+        return host.call("session.create", { ...(input.projectPath ? { projectPath: input.projectPath } : {}), mode: "agent" });
+      }
+      case CHANNELS.sessionConfigure: {
+        const [id, config] = args as [string, Record<string, unknown>];
+        const result = await host.call("session.configure", { id, ...config });
+        await options.getSidecar()?.call("agent.invalidateCacheWarming", { sessionId: id }).catch(() => undefined);
+        return result;
+      }
+      case CHANNELS.sessionRename: {
+        const [id, title] = args as [string, string];
+        return host.call("session.rename", { id, title });
+      }
+      case CHANNELS.projectGroupRename: {
+        const { groupId, name } = (args[0] ?? {}) as { groupId?: string; name?: string };
+        return host.call("project.group.rename", { groupId, name });
+      }
+      case CHANNELS.agentAbort: {
+        const { sessionId, turnId } = (args[0] ?? {}) as { sessionId: string; turnId?: string };
+        // Prompt admission holds the same operation until the sidecar accepted the turn.
+        const release = await acquireSessionOperation(sessionId);
+        try {
+          if (turnId && runtime.activeTurnId(sessionId) !== turnId) return { ok: false, aborted: false };
+          await runtime.abort(sessionId, turnId);
+          return { ok: true, aborted: true };
+        } finally {
+          release();
+        }
+      }
+      case CHANNELS.toolResolvePermission: {
+        const resolution = (args[0] ?? {}) as { requestId: string; decision: string };
+        const resolved = await host.call("permissions.resolve", resolution);
+        const decision = resolution.decision;
+        try {
+          agentHost.settleApprovalExternally(resolution.requestId, {
+            ...(decision === "allow-once" || decision === "allow-session" || decision === "deny" ? { decision } : {}),
+          });
+        } catch (error) {
+          log("warn", "agent host settle failed", { error: String(error) });
+        }
+        return resolved;
+      }
+      default:
+        throw Object.assign(new Error(`unknown WebUI operation ${channel}`), { errorCode: "NOT_FOUND" });
+    }
+  }
+
+  const organization = getLanOrganization(options.dataDir);
+  const workspace = createLanWorkspace({
+    dataDir: options.dataDir,
+    log: (level, message) => log(level, message),
+    getHost: options.getHost,
+    getBridge: () => bridge,
+    invoke,
+    channels: CHANNELS,
+    acquireSessionOperation,
+    // No discovery cache on a headless Host: list the configured models only.
+    readCachedModels: async () => [],
+    activeTurns: runtime.activeTurnsView(),
+    isTurnDispatchable: (sessionId, turnId) => runtime.isTurnDispatchable(sessionId, turnId),
+    organization,
+    notifyDesktop: () => undefined,
+  });
+
+  const store = createLanStateStore(options.dataDir);
+  let saved: LanSavedState;
+  try {
+    saved = store.read();
+  } catch (error) {
+    // A damaged pairing file is never silently replaced: browsers must pair again
+    // only after the owner removes it.
+    workspace.dispose();
+    throw Object.assign(new Error(`LAN WebUI state is unreadable: ${String(error)}`), { errorCode: "HOST_BOOTSTRAP_FAILED" });
+  }
+  const sameBinding = saved.binding?.address === options.host && saved.binding.port === options.port;
+  const devices = saved.enabled && sameBinding ? saved.devices : [];
+  const save = (state: LanSavedState) => {
+    store.write(state);
+    saved = state;
+  };
+  const server = createLanServer({
+    handler: workspace,
+    assets,
+    trustedOrigins: options.trustedOrigins,
+    pairings: { devices, save: (next) => save({ ...saved, devices: next }) },
+  });
+  let bound: { address: string; port: number };
+  try {
+    bound = await server.start(options.host, options.port);
+    save({ enabled: true, binding: bound, devices });
+  } catch (error) {
+    await server.stop();
+    workspace.dispose();
+    throw error;
+  }
+  log("info", "lan webui started", { host: bound.address, port: bound.port, trustedOrigins: options.trustedOrigins.length });
+
+  return {
+    origin: server.origin() ?? `http://${bound.address}:${bound.port}`,
+    address: { host: bound.address, port: bound.port },
+    issueCode: () => server.issueCode(),
+    ingest(envelope) {
+      try {
+        workspace.ingest(envelope);
+      } catch (error) {
+        log("warn", "lan webui ingest failed", { error: String(error) });
+      }
+    },
+    async stop() {
+      try {
+        await server.stop();
+      } finally {
+        workspace.dispose();
+      }
+    },
+  };
+}
