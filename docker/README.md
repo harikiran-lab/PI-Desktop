@@ -23,7 +23,10 @@ docker exec pi-webui pi-host webui-code       # a fresh code at any time
 
 1. Open `http://<machine IP>:8080` (or `http://localhost:8080` on the machine
    itself) and enter the six-digit code. Each browser pairs once; a code is
-   single-use and expires.
+   single-use and expires after 5 minutes, so if the one from the start-up log
+   has expired, run `pi-host webui-code` for a new one. On Unraid or
+   Portainer, the code is in the container's log view and the command runs
+   in its console.
 2. Open **Settings → Providers & models**, add a provider with its API key
    and models, and start a conversation.
 

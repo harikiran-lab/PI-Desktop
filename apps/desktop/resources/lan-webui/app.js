@@ -1196,7 +1196,8 @@
     const form = el("form", { class: "pair" }, [
       icon("pair", "lg"),
       el("h1", { text: t("pairTitle") }),
-      el("p", { class: "pair-hint", text: t("pairHint") }),
+      // A headless Host (pi-host, Docker) has no Desktop Settings to open.
+      el("p", { class: "pair-hint", text: t(document.querySelector('meta[name="pi-pairing"]')?.content === "host-log" ? "pairHintHost" : "pairHint") }),
       el("label", { for: "pair-code", text: t("codeLabel") }), code,
       el("label", { for: "pair-label", text: t("deviceLabel") }), label,
       submit, status,
