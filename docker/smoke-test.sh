@@ -6,9 +6,10 @@
 # Starts the image with a published port, checks the bundle, the non-root
 # user, owner-only /data, the served page, the Host guard, that the API needs
 # pairing, pairing with the logged code, browser Settings, the Remote Hosts
-# forward, `pi-host remote-pair`, `pi-host webui-code`, and a second start
-# with username and password sign-in. No origin list or providers file is given: the
-# zero-configuration start is what is under test.
+# forward, `pi-host remote-pair`, `pi-host webui-code`, that what Settings
+# saves under HOME survives recreating the container, and a second start with
+# username and password sign-in. No origin list or providers file is given:
+# the zero-configuration start is what is under test.
 set -eu
 
 tag="${IMAGE_TAG:?set IMAGE_TAG to the image to test}"
@@ -72,6 +73,12 @@ curl -fsS -b "$jar" -H "Origin: $origin" "$origin/v1/me" | grep -q '"transport":
 curl -fsS -b "$jar" -H "Origin: $origin" "$origin/v1/settings/providers" | grep -q '"presets"' \
   || fail "Settings providers not readable"
 curl -fsS "$origin/settings.js" | grep -q 'createLanSettings' || fail "settings.js not served"
+csrf="$(curl -fsS -b "$jar" -H "Origin: $origin" "$origin/v1/me" | sed -n 's/.*"csrf":"\([^"]*\)".*/\1/p')"
+[ "$(status -b "$jar" -X POST -H "Origin: $origin" -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' \
+  --data '{"content":"SMOKE_INSTRUCTIONS\n"}' "$origin/v1/settings/instructions")" = 200 ] \
+  || fail "global instructions not saved"
+[ "$(docker exec "$name" sh -c 'echo "$HOME"')" = /data/home ] || fail "HOME is not in /data"
+[ "$(docker exec "$name" stat -c %a /data/home)" = 700 ] || fail "/data/home is not 0700"
 
 # Desktop Remote Hosts through the same port: refused for a LAN Host (plain
 # HTTP), forwarded for loopback to the RACP listener, which checks the token.
@@ -88,6 +95,9 @@ docker exec "$name" pi-host webui-code | grep -Eq '^PI_HOST_WEBUI_PAIRING_CODE \
 
 docker stop -t 20 "$name" >/dev/null
 [ "$(docker inspect -f '{{.State.ExitCode}}' "$name")" = 0 ] || fail "unclean shutdown"
+# A recreated container (an image update) sees what Settings saved under HOME.
+docker run --rm --volumes-from "$name" "$tag" cat /data/home/.pi/agent/AGENTS.md | grep -q SMOKE_INSTRUCTIONS \
+  || fail "global instructions lost when the container is recreated"
 
 # Username and password sign-in from the environment, on a fresh volume.
 login_name="$name-login"
@@ -113,4 +123,4 @@ curl -fsS "$login_origin/logo.png" -o /dev/null || fail "logo not served"
 [ "$(status -b "$jar" "$login_origin/v1/me")" = 200 ] || fail "signed-in cookie rejected"
 docker rm -f "$login_name" >/dev/null
 
-echo "PASS docker smoke: bundle, non-root, /data 0700, page, Host guard, zero-config origins, pairing, projects, Settings, Remote Hosts, webui-code, password sign-in, clean stop"
+echo "PASS docker smoke: bundle, non-root, /data 0700, page, Host guard, zero-config origins, pairing, projects, Settings, Remote Hosts, webui-code, password sign-in, clean stop, HOME persists"

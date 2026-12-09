@@ -80,7 +80,11 @@ WORKDIR /home/pi
 # The WebUI answers the machine's IP addresses and localhost on any published
 # port; PI_HOST_WEBUI_ORIGINS is only needed for a hostname or an HTTPS proxy.
 # The launcher finds its node next to itself, so it is put on PATH, not symlinked.
+# HOME is inside /data: the agent keeps the user's global AGENTS.md
+# (~/.pi/agent), skills and subagents (~/.agents) under HOME, and they must
+# survive the container being recreated, as on an image update.
 ENV PATH=/opt/pi-host/bin:$PATH \
+    HOME=/data/home \
     PI_DESKTOP_DATA_DIR=/data \
     PI_HOST_WEBUI=1 \
     PI_HOST_WEBUI_BIND=0.0.0.0 \
@@ -88,7 +92,8 @@ ENV PATH=/opt/pi-host/bin:$PATH \
     PI_HOST_PROJECTS_ROOT=/workspace \
     PI_HOST_BROWSE_ROOT=/workspace
 
-# /data: sessions, settings, providers and paired devices (owner-only, 0700).
+# /data: sessions, settings, providers, paired devices and the user's home
+# (instructions, skills, subagents); owner-only, 0700.
 # /workspace: project folders the agent may read and change.
 VOLUME ["/data", "/workspace"]
 EXPOSE 8080
