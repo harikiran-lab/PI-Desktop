@@ -93,6 +93,9 @@ assets come from `webui/` in the bundle, or `dist-webui/` after `pnpm build`.
 `pnpm test:e2e:headless-webui` covers pairing, origins, a chat turn and a
 browser tool approval against a real Host.
 
+A container image for this mode is built from the repository `Dockerfile`;
+see [docker/README.md](../../docker/README.md).
+
 ## Local-Agent workspace service
 
 The Host advertises additive `workspaceTools` / `workspaceFiles` capabilities.

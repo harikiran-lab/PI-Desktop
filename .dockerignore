@@ -1,0 +1,21 @@
+# Keep the build context to sources the pi-host WebUI image compiles.
+.git
+**/node_modules
+**/.pnpm-store
+target
+**/dist
+**/dist-bundle
+**/dist-webui
+**/out
+**/*.tsbuildinfo
+apps/desktop/release
+apps/desktop/dist-electron
+apps/desktop/evidence-*
+docs/.vitepress/cache
+docs/.vitepress/dist
+.env
+.env.*
+!.env.example
+*.local
+*.p12
+*.tgz

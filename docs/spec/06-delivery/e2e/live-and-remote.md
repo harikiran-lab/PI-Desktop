@@ -1006,3 +1006,21 @@ fixtures; do not use a user's running instance.
 - **Automation:** `pnpm test:e2e:headless-webui` (`scripts/e2e-headless-webui.mjs`);
   origin rules in `apps/desktop/test/lan-webui-trusted-origins.test.mjs`.
 - **Specs:** [LAN WebUI §8.1](../../01-product/03-lan-webui-mvp.md#81-headless-host-pi-host---webui).
+
+### E2E-WEBUI-docker-image-pair
+
+- **Preconditions:** The `Dockerfile` image built for linux/amd64; Docker on
+  the test machine; a temporary workspace with one project subfolder.
+- **Steps:** Verify the bundle. Start the image with a published loopback port,
+  `PI_HOST_WEBUI_ORIGINS` set to that origin, the workspace on `/workspace`,
+  all capabilities dropped and `no-new-privileges`. Read the pairing code from
+  the log. Request the page with the trusted and a foreign `Host`, the API
+  before pairing, pair with a wrong and with the logged code, list projects,
+  run `pi-host webui-code` in the container, then stop it.
+- **Expected:** The process is not root and `/data` is 0700. The page is served
+  only on the trusted origin; the API is 401 before pairing; only the logged
+  code pairs; the workspace subfolder is a project; `webui-code` prints a new
+  code; the container exits 0 on stop.
+- **Automation:** `IMAGE_TAG=<image> sh docker/smoke-test.sh`, run by
+  `.github/workflows/docker-image.yml` on every image build.
+- **Specs:** [LAN WebUI §8.1](../../01-product/03-lan-webui-mvp.md#81-headless-host-pi-host---webui).
