@@ -19,9 +19,25 @@ export type PiHostConfig = {
   /** Where the folder picker may browse; defaults to the user's home. */
   browseRoot: string;
   logLevel: "info" | "warn" | "error";
+  /** Opt-in LAN WebUI listener; browsers always pair with a one-time code. */
+  webui: { host: string; port: number; trustedOrigins: string[] } | null;
+  /** Project roots registered at start so the WebUI can list them. */
+  projects: string[];
+  /** Register every direct subdirectory of this folder as a project at start. */
+  projectsRoot: string | null;
 };
 
 const DEFAULT_PORT = 0;
+const DEFAULT_WEBUI_PORT = 8080;
+
+function list(value: unknown): string[] {
+  if (typeof value !== "string") return [];
+  return value.split(",").map((entry) => entry.trim()).filter(Boolean);
+}
+
+function flag(value: unknown): boolean {
+  return value === true || value === "true" || value === "1";
+}
 const DEFAULT_PAIRING_LIFETIME_MS = 10 * 60 * 1000;
 
 function here(): string {
@@ -99,5 +115,21 @@ export function resolveConfig(args: CliArgs, env: NodeJS.ProcessEnv = process.en
     pairingLifetimeMs: Number(args["pairing-lifetime-ms"] ?? DEFAULT_PAIRING_LIFETIME_MS),
     browseRoot: resolve(String(args["browse-root"] ?? env.PI_HOST_BROWSE_ROOT ?? homedir())),
     logLevel: level === "warn" || level === "error" ? level : "info",
+    webui: resolveWebUi(args, env),
+    projects: list(args.project ?? env.PI_HOST_PROJECTS).map((path) => resolve(path)),
+    projectsRoot: args["projects-root"] || env.PI_HOST_PROJECTS_ROOT ? resolve(String(args["projects-root"] ?? env.PI_HOST_PROJECTS_ROOT)) : null,
+  };
+}
+
+function resolveWebUi(args: CliArgs, env: NodeJS.ProcessEnv): PiHostConfig["webui"] {
+  if (!flag(args.webui ?? env.PI_HOST_WEBUI)) return null;
+  const port = Number(args["webui-port"] ?? env.PI_HOST_WEBUI_PORT ?? DEFAULT_WEBUI_PORT);
+  if (!Number.isInteger(port) || port < 0 || port > 65_535) {
+    throw Object.assign(new Error(`invalid WebUI port ${String(args["webui-port"] ?? env.PI_HOST_WEBUI_PORT)}`), { errorCode: "INVALID_ARGUMENT" });
+  }
+  return {
+    host: String(args["webui-host"] ?? env.PI_HOST_WEBUI_BIND ?? "127.0.0.1"),
+    port,
+    trustedOrigins: list(args["webui-origin"] ?? env.PI_HOST_WEBUI_ORIGINS),
   };
 }

@@ -383,6 +383,9 @@ importers:
       '@pi-desktop/host-runtime':
         specifier: workspace:*
         version: link:../../packages/host-runtime
+      '@pi-desktop/lan-webui':
+        specifier: workspace:*
+        version: link:../../packages/lan-webui
       '@pi-desktop/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk

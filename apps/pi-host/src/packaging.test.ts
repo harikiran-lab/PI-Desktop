@@ -43,6 +43,12 @@ export async function probe() {
   write(join(runtime, "chunks/lazy.js"), 'export { suffix } from "./nested/suffix.js";\n');
   write(join(runtime, "chunks/nested/suffix.js"), 'export const suffix = "-runtime";\n');
   write(join(runtime, "assets/fixture.txt"), "runtime asset\n");
+  for (const name of ["index.html", "app.js", "locale.js", "kit.js", "markdown.js", "model-picker.js", "attachments.js", "rail.js", "compose.js", "styles.css"]) {
+    write(join(root, "apps/desktop/resources/lan-webui", name), `fixture ${name}\n`);
+  }
+  for (const name of ["home-mascot-dark.gif", "home-mascot-light.gif", "home-mascot-still-dark.png", "home-mascot-still-light.png"]) {
+    write(join(root, "apps/desktop/src/assets", name), `fixture ${name}\n`);
+  }
   write(join(pty, "package.json"), JSON.stringify({ name: "node-pty", version: "1.1.0" }));
   if (process.platform === "darwin") write(join(pty, `prebuilds/darwin-${process.arch}/spawn-helper`), "#!/bin/sh\nexit 0\n");
   symlinkSync(dirname(require.resolve("esbuild/package.json")), join(app, "node_modules/esbuild"), "junction");

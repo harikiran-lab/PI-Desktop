@@ -8,6 +8,7 @@
  *     bin/pi-desktop-host-core   the platform host-core binary
  *     bin/node, bin/pi-host      matching Node runtime and launcher
  *     node_modules/node-pty      optional; terminals are disabled without it
+ *     webui/                     LAN WebUI page assets (served with --webui)
  *     package.json               { type: module, version }
  *     install.sh, SHA256SUMS     verified content-addressed installation
  *
@@ -101,6 +102,7 @@ exec "$here/node" "$here/../pi-host.js" "$@"
 `);
 chmodSync(join(out, "bin/pi-host"), 0o755);
 writeFileSync(join(out, "package.json"), `${JSON.stringify({ name: "pi-host", version, type: "module", bin: { "pi-host": "./bin/pi-host" } }, null, 2)}\n`);
+execFileSync(process.execPath, [join(here, "webui-assets.mjs"), join(out, "webui")], { stdio: "inherit" });
 cpSync(join(here, "install.sh"), join(out, "install.sh"));
 chmodSync(join(out, "install.sh"), 0o755);
 writePackageManifest(out);

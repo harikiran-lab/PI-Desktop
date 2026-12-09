@@ -987,3 +987,22 @@ fixtures; do not use a user's running instance.
   only; Desktop uses its ordinary attachment display and permission policy.
 - **Specs:** [LAN WebUI conversation and access](../../01-product/03-lan-webui-mvp.md).
 - **Acceptance:** B, C, E; W04, W05, W06, W07.
+
+### E2E-WEBUI-headless-host-pair-chat-approve
+
+- **Preconditions:** A built `pi-host` (or bundle) and host-core; a workspace
+  folder with one project subfolder; a loopback model fixture.
+- **Steps:** Start `pi-host --webui --webui-origin <trusted> --projects-root
+  <workspace>`. Request the API before pairing, with a foreign `Host`, and with
+  the trusted origin's `Host`. Pair with a wrong code, then the printed code.
+  Run `pi-host webui-code`. Import a provider with `pi-host provider-import`.
+  Create a session in the registered project, send a prompt whose Bash call
+  needs approval, allow it from the browser, then log out.
+- **Expected:** Nothing is readable before pairing; the foreign `Host` gets
+  `FORBIDDEN_ORIGIN`; the trusted origin is served. Only the printed code pairs,
+  and `webui-code` prints a new one. The project is listed, the configured model
+  is offered, the approval appears in the session view, Bash runs exactly once
+  in the project, the transcript shows the reply, and logout revokes access.
+- **Automation:** `pnpm test:e2e:headless-webui` (`scripts/e2e-headless-webui.mjs`);
+  origin rules in `apps/desktop/test/lan-webui-trusted-origins.test.mjs`.
+- **Specs:** [LAN WebUI §8.1](../../01-product/03-lan-webui-mvp.md#81-headless-host-pi-host---webui).

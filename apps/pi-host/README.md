@@ -73,6 +73,26 @@ install a second dependency environment just to execute these tests.
   remains the separate gate for release download, SSH/password login and recovery
   on another machine. Tests require no production credentials or paid model calls.
 
+## Headless LAN WebUI
+
+`pi-host --webui` serves the LAN WebUI in a browser with no Desktop app. Every
+API call needs a device paired with a one-time code; see
+[LAN WebUI §8.1](../../docs/spec/01-product/03-lan-webui-mvp.md#81-headless-host-pi-host---webui).
+
+```sh
+pi-host --webui --webui-host 0.0.0.0 --webui-port 8080 \
+  --webui-origin http://nas.local:8080 --projects-root ~/projects
+# stdout: PI_HOST_WEBUI_READY {...} and PI_HOST_WEBUI_PAIRING_CODE {"code":"123456",...}
+pi-host webui-code                          # a fresh code from the running Host
+pi-host provider-import < providers.json    # configure models (version-1 import payload)
+```
+
+Behind a TLS reverse proxy, pass its public origin (`--webui-origin
+https://pi.example.com`) and keep the proxy's `Host` header unchanged. Page
+assets come from `webui/` in the bundle, or `dist-webui/` after `pnpm build`.
+`pnpm test:e2e:headless-webui` covers pairing, origins, a chat turn and a
+browser tool approval against a real Host.
+
 ## Local-Agent workspace service
 
 The Host advertises additive `workspaceTools` / `workspaceFiles` capabilities.
