@@ -8,6 +8,9 @@
  * origin admitted, projects registered from --projects-root, provider import,
  * session creation, a chat turn whose Bash call needs browser approval, the
  * tool running once in the project, the transcript, and `pi-host webui-code`.
+ * Browser Settings: a port-mapped IP Host admitted with no origin list, a
+ * provider added and made the default through `/v1/settings` (its key refused
+ * over plain HTTP), agent behavior saved, and that provider serving the turn.
  *
  * Uses `apps/pi-host/dist/cli.js` by default, or the bundle in
  * PI_HOST_E2E_BUNDLE. Build first: `pnpm --filter "@pi-desktop/pi-host..." build`,
@@ -38,12 +41,14 @@ const env = { ...process.env, NODE_OPTIONS: `--import=${dnsFixture}`, HTTP_PROXY
 
 let calls = 0;
 let fixtureFailure;
+const requestedModels = [];
 const model = createServer(async (req, res) => {
   try {
     let body = "";
     for await (const chunk of req) body += chunk;
     const input = JSON.parse(body);
     calls++;
+    requestedModels.push(input.model);
     const frame = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({
       id: `webui-${calls}`, object: "chat.completion.chunk", created: 1, model: input.model,
       choices: [{ index: 0, delta, finish_reason }],
@@ -131,6 +136,7 @@ function browser(origin) {
   };
   return {
     call,
+    credentials: () => ({ cookie, csrf }),
     async pair(code) {
       const paired = await call("POST", "/pair", { code, label: "e2e" });
       csrf = (await call("GET", "/v1/me")).body?.csrf ?? "";
@@ -182,11 +188,43 @@ try {
   } }], defaultModel: { sourceId: "webui-fixture", modelId: "webui-fixture" } }));
   assert.equal(imported.code, 0, imported.output);
 
+  // Browser Settings: the API is offered, a port-mapped IP Host needs no origin list.
+  assert.equal((await raw(port, { path: "/", host: "10.20.30.40:8080" })).status, 200);
+  const me = (await phone.call("GET", "/v1/me")).body;
+  assert.equal(me.settings.transport, "loopback");
+  const overview = (await phone.call("GET", "/v1/settings")).body;
+  assert.ok("defaultMode" in overview.general, "agent behavior fields listed");
+  assert.ok(overview.shells.length > 0, "command shells listed");
+  assert.equal((await phone.call("POST", "/v1/settings/general", { infiniteProviderRetry: true })).status, 200);
+  assert.equal((await phone.call("GET", "/v1/settings")).body.general.infiniteProviderRetry, true);
+
+  // A typed key over plain HTTP to a LAN name is refused before host-core sees it.
+  const { cookie, csrf } = phone.credentials();
+  const plainKey = await raw(port, {
+    method: "POST", path: "/v1/settings/providers", host: new URL(TRUSTED).host, origin: TRUSTED,
+    headers: { Cookie: cookie, "X-CSRF-Token": csrf, "Content-Type": "application/json" },
+    body: { preset: "openai", apiKey: "sk-e2e", models: [{ id: "gpt-e2e" }] },
+  });
+  assert.equal(plainKey.body.code, "INSECURE_TRANSPORT");
+
+  // Add the fixture through Settings and make it the default the session uses.
+  const added = await phone.call("POST", "/v1/settings/providers", {
+    preset: "custom", name: "Settings fixture", baseUrl: `http://remote-mvp.test:${model.address().port}/v1`,
+    apiStyle: "chat_completions", noKey: true, models: [{ id: "settings-fixture", contextWindow: 32768, maxTokens: 2048 }],
+  });
+  assert.equal(added.status, 200, JSON.stringify(added.body));
+  const providerId = added.body.provider.id;
+  assert.equal((await phone.call("POST", "/v1/settings/default-model", { providerId, modelId: "settings-fixture" })).status, 200);
+  const listedProviders = (await phone.call("GET", "/v1/settings/providers")).body;
+  assert.equal(listedProviders.defaultModel.providerId, providerId);
+  assert.ok(listedProviders.providers.some((row) => row.name === "WebUI fixture"), "the providers file still imports");
+
   const created = await phone.call("POST", "/v1/sessions", { projectId: listed.id });
   assert.equal(created.status, 200, JSON.stringify(created.body));
   const sessionId = created.body.id;
   const models = (await phone.call("GET", `/v1/sessions/${sessionId}/models`)).body;
-  assert.ok(models.items.some((item) => item.modelId === "webui-fixture"), "configured model is offered");
+  assert.ok(models.items.some((item) => item.modelId === "webui-fixture"), "imported model is offered");
+  assert.ok(models.items.some((item) => item.modelId === "settings-fixture"), "model added in Settings is offered");
 
   const sent = await phone.call("POST", `/v1/sessions/${sessionId}/turns`, { text: "Create the marker file.", queue: false });
   assert.equal(sent.status, 200, JSON.stringify(sent.body));
@@ -201,11 +239,12 @@ try {
   assert.ok(done);
   assert.equal(fixtureFailure, undefined);
   assert.equal(calls, 2, "no model request replay");
+  assert.deepEqual(requestedModels, ["settings-fixture", "settings-fixture"], "the default chosen in Settings served the turn");
   assert.equal(await readFile(join(project, "WEBUI.txt"), "utf8"), "headless-webui\n", "Bash ran once in the project");
 
   assert.equal((await phone.call("POST", "/v1/logout")).status, 200);
   assert.equal((await phone.call("GET", "/v1/me")).status, 401);
-  console.log("PASS headless WebUI: ready/pairing output, pairing, origin checks, webui-code, projects root, provider import, session, approval, Bash once, transcript, logout");
+  console.log("PASS headless WebUI: ready/pairing output, pairing, origin checks, webui-code, projects root, provider import, browser Settings (provider, default model, behavior, plain-HTTP key refusal), session, approval, Bash once, transcript, logout");
 } catch (error) {
   console.error(error);
   console.error(hostLog);

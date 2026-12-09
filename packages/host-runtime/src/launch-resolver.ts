@@ -366,16 +366,19 @@ export function createHeadlessLaunchResolver(options: HeadlessLaunchResolverOpti
 
     const sessionMode = typeof session.mode === "string" ? session.mode : undefined;
     const defaultMode = typeof settings.defaultMode === "string" ? settings.defaultMode : undefined;
+    const launchMode = normalizeMode(overrides.mode ?? sessionMode ?? defaultMode ?? "agent");
     return {
       providerId: provider.id,
       modelId,
       projectPath,
       sidecarParams: {
         sessionId,
-        mode: normalizeMode(overrides.mode ?? sessionMode ?? defaultMode ?? "agent"),
+        mode: launchMode,
         ...(overrides.turnId ? { turnId: overrides.turnId } : {}),
         thinkingLevel,
         infiniteProviderRetry: settings.infiniteProviderRetry === true,
+        // Code mode is offered in Agent sessions only, as Desktop's launch does.
+        ...(launchMode === "agent" && settings.codemodeEnabled === true ? { codemodeEnabled: true } : {}),
         commandShell,
         scratchDir: join(dataDir, "scratch", sessionId),
         attachmentsDir: join(dataDir, "attachments"),

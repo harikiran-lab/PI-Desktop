@@ -77,15 +77,14 @@ COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/pi-webui-entrypoint
 
 USER pi
 WORKDIR /home/pi
-# Wildcard bind is refused unless PI_HOST_WEBUI_ORIGINS names the address
-# browsers use; the default only covers a browser on the Docker host itself.
+# The WebUI answers the machine's IP addresses and localhost on any published
+# port; PI_HOST_WEBUI_ORIGINS is only needed for a hostname or an HTTPS proxy.
 # The launcher finds its node next to itself, so it is put on PATH, not symlinked.
 ENV PATH=/opt/pi-host/bin:$PATH \
     PI_DESKTOP_DATA_DIR=/data \
     PI_HOST_WEBUI=1 \
     PI_HOST_WEBUI_BIND=0.0.0.0 \
     PI_HOST_WEBUI_PORT=8080 \
-    PI_HOST_WEBUI_ORIGINS=http://localhost:8080,http://127.0.0.1:8080 \
     PI_HOST_PROJECTS_ROOT=/workspace \
     PI_HOST_BROWSE_ROOT=/workspace
 

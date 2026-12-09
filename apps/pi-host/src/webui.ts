@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,7 @@ import type { AgentHost, Principal } from "@pi-desktop/agent-host";
 import type { RuntimeService } from "@pi-desktop/host-runtime";
 import {
   createLanServer,
+  createLanSettings,
   createLanStateStore,
   createLanWorkspace,
   getLanOrganization,
@@ -44,6 +45,7 @@ const ASSET_TYPES: ReadonlyArray<readonly [string, string]> = [
   ["attachments.js", "text/javascript; charset=utf-8"],
   ["rail.js", "text/javascript; charset=utf-8"],
   ["compose.js", "text/javascript; charset=utf-8"],
+  ["settings.js", "text/javascript; charset=utf-8"],
   ["styles.css", "text/css; charset=utf-8"],
   ["mascot-dark.gif", "image/gif"],
   ["mascot-light.gif", "image/gif"],
@@ -83,6 +85,10 @@ export type PiHostWebUiOptions = {
   host: string;
   port: number;
   trustedOrigins: readonly string[];
+  /** Serve the browser Settings API; off with `--webui-settings off`. */
+  settings?: boolean;
+  /** The global AGENTS.md; defaults to the agent runtime's path. */
+  globalInstructionsPath?: string;
   assetsDir: string;
   getHost(): LanHost | null;
   getSidecar(): { call(method: string, params?: Record<string, unknown>): Promise<unknown> } | null;
@@ -99,6 +105,25 @@ export type PiHostWebUi = {
   ingest(envelope: AgentEventEnvelope): void;
   stop(): Promise<void>;
 };
+
+/** The global AGENTS.md every session reads, as Desktop's Instructions page edits it. */
+async function globalInstructions(path?: string) {
+  const file = path ?? (await import("@pi-desktop/agent-runtime")).globalInstructionPath();
+  return {
+    async read() {
+      try {
+        return { path: file, content: await readFile(file, "utf8") };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return { path: file, content: "" };
+        throw error;
+      }
+    },
+    async write(content: string) {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, content, "utf8");
+    },
+  };
+}
 
 /** Serialize mutations per session, as Desktop's session operations do. */
 function sessionOperations() {
@@ -229,6 +254,14 @@ export async function startPiHostWebUi(options: PiHostWebUiOptions): Promise<PiH
     notifyDesktop: () => undefined,
   });
 
+  const settings = options.settings === false ? undefined : createLanSettings({
+    getHost: options.getHost,
+    instructions: await globalInstructions(options.globalInstructionsPath),
+    async providersChanged(providerId) {
+      await options.getSidecar()?.call("agent.invalidateCacheWarming", providerId ? { providerId } : {}).catch(() => undefined);
+    },
+  });
+
   const store = createLanStateStore(options.dataDir);
   let saved: LanSavedState;
   try {
@@ -249,6 +282,9 @@ export async function startPiHostWebUi(options: PiHostWebUiOptions): Promise<PiH
     handler: workspace,
     assets,
     trustedOrigins: options.trustedOrigins,
+    // A container is reached through a port mapping: answer its IP and localhost.
+    acceptAddressHosts: true,
+    ...(settings ? { settings } : {}),
     pairings: { devices, save: (next) => save({ ...saved, devices: next }) },
   });
   let bound: { address: string; port: number };

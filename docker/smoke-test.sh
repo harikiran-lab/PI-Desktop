@@ -5,7 +5,9 @@
 #
 # Starts the image with a published port, checks the bundle, the non-root
 # user, owner-only /data, the served page, the Host guard, that the API needs
-# pairing, pairing with the logged code, and `pi-host webui-code`.
+# pairing, pairing with the logged code, browser Settings, and
+# `pi-host webui-code`. No origin list or providers file is given: the
+# zero-configuration start is what is under test.
 set -eu
 
 tag="${IMAGE_TAG:?set IMAGE_TAG to the image to test}"
@@ -31,7 +33,6 @@ docker run --rm --entrypoint /opt/pi-host/install.sh "$tag" --verify
 docker run --rm "$tag" pi-host --help | grep -q -- '--webui'
 
 docker run -d --name "$name" -p "127.0.0.1:$port:8080" \
-  -e PI_HOST_WEBUI_ORIGINS="$origin" \
   -v "$workspace:/workspace" \
   --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp \
   "$tag" >/dev/null
@@ -53,6 +54,7 @@ status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 [ "$(status "$origin/")" = 200 ] || fail "page not served on the trusted origin"
 curl -fsS "$origin/" | grep -qi '<html' || fail "page is not HTML"
 [ "$(status -H 'Host: rebind.example:8080' "$origin/")" = 403 ] || fail "foreign Host accepted"
+[ "$(status -H 'Host: 192.168.1.10:8080' "$origin/")" = 200 ] || fail "port-mapped LAN address refused"
 [ "$(status "$origin/v1/me")" = 401 ] || fail "API readable before pairing"
 [ "$(status -X POST -H "Origin: $origin" -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: smoke-bad' --data '{"code":"000000","label":"smoke"}' "$origin/pair")" = 403 ] \
@@ -64,9 +66,15 @@ curl -fsS "$origin/" | grep -qi '<html' || fail "page is not HTML"
 curl -fsS -b "$jar" -H "Origin: $origin" "$origin/v1/projects?q=" | grep -q '"demo"' \
   || fail "/workspace/demo not registered as a project"
 
+curl -fsS -b "$jar" -H "Origin: $origin" "$origin/v1/me" | grep -q '"transport":"loopback"' \
+  || fail "Settings not offered"
+curl -fsS -b "$jar" -H "Origin: $origin" "$origin/v1/settings/providers" | grep -q '"presets"' \
+  || fail "Settings providers not readable"
+curl -fsS "$origin/settings.js" | grep -q 'createLanSettings' || fail "settings.js not served"
+
 docker exec "$name" pi-host webui-code | grep -Eq '^PI_HOST_WEBUI_PAIRING_CODE \{"code":"[0-9]{6}"' \
   || fail "webui-code did not print a code"
 
 docker stop -t 20 "$name" >/dev/null
 [ "$(docker inspect -f '{{.State.ExitCode}}' "$name")" = 0 ] || fail "unclean shutdown"
-echo "PASS docker smoke: bundle, non-root, /data 0700, page, Host guard, pairing, projects, webui-code, clean stop"
+echo "PASS docker smoke: bundle, non-root, /data 0700, page, Host guard, zero-config origins, pairing, projects, Settings, webui-code, clean stop"

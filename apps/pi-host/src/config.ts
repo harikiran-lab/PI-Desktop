@@ -20,7 +20,7 @@ export type PiHostConfig = {
   browseRoot: string;
   logLevel: "info" | "warn" | "error";
   /** Opt-in LAN WebUI listener; browsers always pair with a one-time code. */
-  webui: { host: string; port: number; trustedOrigins: string[] } | null;
+  webui: { host: string; port: number; trustedOrigins: string[]; settings: boolean } | null;
   /** Project roots registered at start so the WebUI can list them. */
   projects: string[];
   /** Register every direct subdirectory of this folder as a project at start. */
@@ -37,6 +37,9 @@ function list(value: unknown): string[] {
 
 function flag(value: unknown): boolean {
   return value === true || value === "true" || value === "1";
+}
+function off(value: unknown): boolean {
+  return value === false || value === "false" || value === "0" || value === "off";
 }
 const DEFAULT_PAIRING_LIFETIME_MS = 10 * 60 * 1000;
 
@@ -131,5 +134,7 @@ function resolveWebUi(args: CliArgs, env: NodeJS.ProcessEnv): PiHostConfig["webu
     host: String(args["webui-host"] ?? env.PI_HOST_WEBUI_BIND ?? "127.0.0.1"),
     port,
     trustedOrigins: list(args["webui-origin"] ?? env.PI_HOST_WEBUI_ORIGINS),
+    // Browser Settings are on unless the owner turns them off for this Host.
+    settings: !off(args["webui-settings"] ?? env.PI_HOST_WEBUI_SETTINGS),
   };
 }
