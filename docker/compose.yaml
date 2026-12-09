@@ -3,6 +3,7 @@
 #   docker compose -f docker/compose.yaml up -d
 #   docker compose -f docker/compose.yaml logs pi-webui | grep PAIRING_CODE
 #   docker compose -f docker/compose.yaml exec pi-webui pi-host webui-code   # a fresh code
+#   docker compose -f docker/compose.yaml exec pi-webui pi-host remote-pair  # PI Desktop Remote Hosts token
 #
 # Open http://<machine IP>:8080 in a browser, enter the six-digit code, then add
 # a provider under Settings (API keys need HTTPS or http://localhost:8080).

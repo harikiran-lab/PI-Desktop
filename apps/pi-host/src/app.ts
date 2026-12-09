@@ -218,6 +218,7 @@ export async function startPiHost(config: PiHostConfig, options: { log?: HostLog
   const admin = process.platform === "win32" ? undefined : await startAdminSocket({
     dataDir: config.dataDir, getHost, log,
     issueWebUiCode: () => webuiRef.current?.issueCode() ?? null,
+    issuePairingToken: () => authenticator.issuePairingToken(config.pairingLifetimeMs),
   });
   try {
     await startHost();
@@ -297,6 +298,9 @@ export async function startPiHost(config: PiHostConfig, options: { log?: HostLog
         trustedOrigins: config.webui.trustedOrigins,
         settings: config.webui.settings,
         assetsDir: webuiAssets,
+        ...(config.webui.remoteHosts
+          ? { remoteHosts: { racpPort: binding.address.port, issuePairingToken: () => authenticator.issuePairingToken(config.pairingLifetimeMs) } }
+          : {}),
         getHost,
         getSidecar,
         agentHost,

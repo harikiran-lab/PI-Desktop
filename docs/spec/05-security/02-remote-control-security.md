@@ -205,6 +205,33 @@ password for a host the user paired that way, under these rules:
   encrypted local key would consume the single askpass answer as a passphrase.
   A user with both a key and a password picks key mode.
 
+
+### 3.5 Remote Hosts through the headless WebUI port (container topology)
+
+A `pi-host` that serves the LAN WebUI (`--webui`, the Docker image) is often
+reachable only through that one published port. It may forward RACP-WS
+upgrades on `/v1/racp/ws` from the WebUI listener to its own loopback RACP
+listener, so a desktop can add it as a Remote Host without SSH
+(ADR `headless-lan-webui`, decision 8).
+
+- The WebUI listener admits the upgrade only when the request's transport is
+  `secure` (its `Host` matches a configured `https://` trusted origin, i.e. TLS
+  terminates in a proxy in front) or `loopback` (a loopback `Host`: an SSH
+  local forward or a loopback port mapping). A plain-HTTP LAN `Host` gets
+  `403` before any byte reaches the RACP listener. A forged `Host` only
+  exposes the sender's own credential.
+- The `Host` and `Origin` checks of the WebUI listener (§5.2) run first; a
+  browser `Origin`, when sent, must match.
+- The forward replays the upgrade unchanged; the RACP listener still
+  authenticates the bearer credential, path and subprotocol itself (§5.1).
+- A pairing token for this topology is minted only by the Host's owner:
+  through the owner-only admin socket (`pi-host remote-pair`, i.e. a shell in
+  the container) or by a paired WebUI device from Settings over `secure` or
+  `loopback` transport, never over plain HTTP. It is single-use and expires
+  like the §3.4 token. A WebUI device already holds equivalent authority on
+  that Host (it runs agent turns and sets the default permission mode).
+- `--webui-remote-hosts off` (`PI_HOST_WEBUI_REMOTE_HOSTS=off`) restores the
+  WebUI listener's previous behavior; the Desktop LAN WebUI never forwards.
 ### 3.5 Explicit provider import for the experimental MVP
 
 - Only SSH-managed hosts offer copy. The renderer sends provider IDs and an
@@ -369,7 +396,8 @@ session grant made remotely is the same by-tool-name grant as a local one
   accept plain `ws://` when both the bind address and the peer address are
   loopback and a valid device token is presented; the SSH channel provides
   confidentiality, matching the loopback rule of ADR 0203. Any non-loopback
-  bind requires TLS.
+  bind requires TLS. The headless WebUI forward (§3.5) keeps this rule: it
+  admits a Remote Host only behind TLS or over a loopback `Host`.
 - The production Host link MUST use mutual TLS or an equivalent device-bound
   authenticated channel.
 - Certificate validation MUST include hostname or service identity validation;
@@ -611,8 +639,14 @@ separate, explicitly specified credential-management capability is added.
     milestone is scheduled.
 16. A `pi-host` bound to loopback accepts only loopback peers with a valid
     device token; a non-loopback bind without TLS fails to start.
-17. A pairing token is single-use, arrives only over the SSH channel, and
-    cannot be exchanged twice or from a non-loopback peer.
+17. A pairing token is single-use, arrives only over the SSH channel (or,
+    for §3.5, the owner-only admin socket or WebUI Settings over TLS or
+    loopback), and cannot be exchanged twice or from a non-loopback peer
+    other than through the §3.5 forward.
+22. An RACP-WS upgrade on the headless WebUI port is forwarded only for a
+    `secure` or `loopback` transport; a plain-HTTP LAN `Host` is refused
+    before the RACP listener sees it, and WebUI Settings never mints a
+    pairing token over plain HTTP.
 18. A remote session exposes only the remote Host's tool catalog; desktop
     plugin tools and desktop MCP servers never execute against a remote
     workspace, and provider secrets never cross RACP.
@@ -654,3 +688,7 @@ D454 (2026-09-19) added SSH password authentication for the bootstrap (§3.4,
 ADR 0293): the credential-handling rules above and gate 21. It relaxes
 `BatchMode=yes` for a password target only, with `NumberOfPasswordPrompts=1`
 and `PubkeyAuthentication=no`, and keeps a key or agent as the default path.
+
+The 2026-12-09 amendment added Remote Hosts through the headless WebUI port (§3.5,
+ADR `headless-lan-webui` decision 8): the TLS-or-loopback forward, the
+owner-only and WebUI Settings pairing-token channels, and gate 22.

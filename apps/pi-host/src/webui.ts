@@ -19,6 +19,7 @@ import {
 import type { AgentEventEnvelope, PendingInteractiveRequests, ToolPermissionRequest } from "@pi-desktop/shared";
 
 import type { HostLogger } from "./logger.js";
+import { forwardRacpUpgrade } from "./racp-forward.js";
 
 /** The owner principal for edge operations the Host performs on its own behalf. */
 const WEBUI_OWNER: Principal = { subject: "pi-host-webui", roles: ["owner"], pairedDevice: true };
@@ -87,6 +88,11 @@ export type PiHostWebUiOptions = {
   trustedOrigins: readonly string[];
   /** Serve the browser Settings API; off with `--webui-settings off`. */
   settings?: boolean;
+  /**
+   * Let Desktop Remote Hosts reach the loopback RACP listener through this
+   * port (HTTPS or loopback only); off with `--webui-remote-hosts off`.
+   */
+  remoteHosts?: { racpPort: number; issuePairingToken(): Promise<{ token: string; expiresAt: string }> };
   /** The global AGENTS.md; defaults to the agent runtime's path. */
   globalInstructionsPath?: string;
   assetsDir: string;
@@ -260,6 +266,7 @@ export async function startPiHostWebUi(options: PiHostWebUiOptions): Promise<PiH
     async providersChanged(providerId) {
       await options.getSidecar()?.call("agent.invalidateCacheWarming", providerId ? { providerId } : {}).catch(() => undefined);
     },
+    ...(options.remoteHosts ? { remotePairing: options.remoteHosts.issuePairingToken } : {}),
   });
 
   const store = createLanStateStore(options.dataDir);
@@ -285,6 +292,7 @@ export async function startPiHostWebUi(options: PiHostWebUiOptions): Promise<PiH
     // A container is reached through a port mapping: answer its IP and localhost.
     acceptAddressHosts: true,
     ...(settings ? { settings } : {}),
+    ...(options.remoteHosts ? { racpUpgrade: forwardRacpUpgrade(options.remoteHosts.racpPort, log) } : {}),
     pairings: { devices, save: (next) => save({ ...saved, devices: next }) },
   });
   let bound: { address: string; port: number };

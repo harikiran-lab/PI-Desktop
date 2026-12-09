@@ -1000,7 +1000,10 @@ fixtures; do not use a user's running instance.
   an agent-behavior switch, send a provider with a key over the plain-HTTP
   trusted origin, add a key-less provider over loopback and make its model the
   default. Create a session in the registered project, send a prompt whose
-  Bash call needs approval, allow it from the browser, then log out.
+  Bash call needs approval, allow it from the browser. Send an RACP-WS upgrade
+  to the WebUI port with a LAN IP `Host`; mint a Remote Host pairing token in
+  Settings over loopback, pair an RACP client through the WebUI port, list
+  sessions with the device token; run `pi-host remote-pair`; then log out.
 - **Expected:** Nothing is readable before pairing; the foreign `Host` gets
   `FORBIDDEN_ORIGIN`; the trusted origin and the IP `Host` are served. Only the
   printed code pairs, and `webui-code` prints a new one. `/v1/me` reports the
@@ -1008,10 +1011,16 @@ fixtures; do not use a user's running instance.
   `INSECURE_TRANSPORT`; both the imported and the Settings provider are listed
   and offered, and the Settings default serves every model request. The
   approval appears in the session view, Bash runs exactly once in the project,
-  the transcript shows the reply, and logout revokes access.
+  the transcript shows the reply. The LAN-`Host` upgrade gets `403`; the
+  loopback pairing yields a `pdt1.` device token whose `session/list` contains
+  the browser's session; `remote-pair` prints `PI_HOST_PAIRING_TOKEN`; logout
+  revokes access.
 - **Automation:** `pnpm test:e2e:headless-webui` (`scripts/e2e-headless-webui.mjs`);
   origin rules in `apps/desktop/test/lan-webui-trusted-origins.test.mjs`;
-  Settings API rules in `apps/desktop/test/lan-webui-settings.test.mjs`.
+  Settings API rules in `apps/desktop/test/lan-webui-settings.test.mjs`;
+  Remote Host forward and pairing rules in
+  `apps/desktop/test/lan-webui-remote-hosts.test.mjs` and
+  `apps/pi-host/src/racp-forward.test.ts`.
 - **Specs:** [LAN WebUI §8.1](../../01-product/03-lan-webui-mvp.md#81-headless-host-pi-host---webui).
 
 ### E2E-WEBUI-docker-image-pair
@@ -1023,13 +1032,16 @@ fixtures; do not use a user's running instance.
   `no-new-privileges`. Read the pairing code from the log. Request the page
   with the published origin, a foreign DNS `Host` and a LAN IP `Host`, the API
   before pairing, pair with a wrong and with the logged code, list projects,
-  read the Settings API and `settings.js`, run `pi-host webui-code` in the
-  container, then stop it.
+  read the Settings API and `settings.js`, send RACP-WS upgrades with a LAN IP
+  `Host` and with the published loopback origin, run `pi-host remote-pair` and
+  `pi-host webui-code` in the container, then stop it.
 - **Expected:** The process is not root and `/data` is 0700. The page is served
   on the published origin and the IP `Host`, never the foreign name; the API is
   401 before pairing; only the logged code pairs; the workspace subfolder is a
-  project; Settings report the loopback transport and list presets;
-  `webui-code` prints a new code; the container exits 0 on stop.
+  project; Settings report the loopback transport and list presets; the LAN
+  upgrade gets `403` and the loopback one reaches the RACP listener (`401` for
+  a bad token); `remote-pair` prints a token; `webui-code` prints a new code;
+  the container exits 0 on stop.
 - **Automation:** `IMAGE_TAG=<image> sh docker/smoke-test.sh`, run by
   `.github/workflows/docker-image.yml` on every image build.
 - **Specs:** [LAN WebUI §8.1](../../01-product/03-lan-webui-mvp.md#81-headless-host-pi-host---webui).

@@ -507,9 +507,35 @@ The page shows a Settings entry only then, and loads `settings.js` on demand.
   are not offered.
 - **Global instructions:** the agent runtime's global `AGENTS.md`.
 - **About:** version and the connection type.
+- **Connect PI Desktop:** when the Host forwards Remote Hosts (§8.3),
+  `/v1/settings` reports `remoteHosts: { available, path }` and
+  `POST /v1/settings/remote-pairing` mints a single-use RACP pairing token.
+  Over plain HTTP it answers `403 INSECURE_TRANSPORT`; the page then explains
+  HTTPS or an SSH tunnel instead of offering the button. The page shows the
+  `ws://`/`wss://` address built from the page's own origin and the token,
+  each with a copy button.
 - **Not offered headless:** voice dictation, keep awake / screen sleep,
   window, tray and macOS window options, and remote SSH hosts control the
   Desktop machine itself.
+
+### 8.3 Desktop Remote Hosts through the WebUI port (headless Host)
+
+pi-host forwards WebSocket upgrades on `/v1/racp/ws` from the WebUI listener to
+its loopback RACP listener, so PI Desktop can add a container as a Remote Host
+(Settings → Remote Hosts → Add host) and show its projects and conversations.
+`--webui-remote-hosts off` (`PI_HOST_WEBUI_REMOTE_HOSTS=off`) turns it off;
+Desktop's own LAN WebUI never forwards.
+
+- The upgrade passes the same `Host`/`Origin` checks as the page, then is
+  forwarded only for an `https` trusted origin (TLS proxy in front) or a
+  loopback `Host` (SSH tunnel); a plain-HTTP LAN `Host` gets `403`
+  (security spec §3.5).
+- Addresses: `wss://<trusted https origin host>/v1/racp/ws` behind a TLS
+  proxy that passes WebSocket upgrades, or `ws://localhost:<port>/v1/racp/ws`
+  through `ssh -L <port>:localhost:<port> <server>`.
+- Pairing tokens: WebUI Settings → Connect PI Desktop, or
+  `pi-host remote-pair` (`docker exec <container> pi-host remote-pair`),
+  which prints `PI_HOST_PAIRING_TOKEN {"token":…,"expiresAt":…}`.
 
 ## 9. Implementation status (MVP)
 

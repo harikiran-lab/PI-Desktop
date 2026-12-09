@@ -17,6 +17,8 @@ const FAILURE_CODES: readonly ImportFailureCode[] = ["INVALID_REQUEST", "PAYLOAD
 export type AdminResponse = { ok: true; summary: ProviderImportSummary } | { ok: false; code: ImportFailureCode };
 export type WebUiPairing = { code: string; expiresAt: string };
 type WebUiResponse = { ok: true; pairing: WebUiPairing } | { ok: false; code: ImportFailureCode };
+export type RemotePairing = { token: string; expiresAt: string };
+type RemotePairingResponse = { ok: true; remotePairing: RemotePairing } | { ok: false; code: ImportFailureCode };
 export type AdminSocket = { path: string; close(): Promise<void> };
 type Log = (level: "info" | "warn", message: string, data?: Record<string, unknown>) => void;
 
@@ -91,6 +93,8 @@ async function claim(dataDir: string): Promise<() => Promise<void>> {
 export async function startAdminSocket(options: {
   dataDir: string; getHost: () => HostCaller | null; log?: Log; timeoutMs?: number;
   issueWebUiCode?: () => { value: string; expiresAt: number } | null;
+  /** Mint a single-use RACP pairing token for a Desktop Remote Host. */
+  issuePairingToken?: () => Promise<RemotePairing>;
 }): Promise<AdminSocket> {
   await prepareAdminDirectory(options.dataDir);
   const release = await claim(options.dataDir);
@@ -115,7 +119,7 @@ export async function startAdminSocket(options: {
       sockets.delete(socket);
     });
     socket.on("error", () => undefined); // errors are represented by the bounded response/closed channel
-    void readCapped(socket, ADMIN_MAX_BYTES, timeoutMs).then(async (raw): Promise<AdminResponse | WebUiResponse> => {
+    void readCapped(socket, ADMIN_MAX_BYTES, timeoutMs).then(async (raw): Promise<AdminResponse | WebUiResponse | RemotePairingResponse> => {
       if (controller.signal.aborted || stopping) throw new ImportFailure("TIMEOUT");
       let payload: ProviderImportPayload;
       try {
@@ -126,6 +130,13 @@ export async function startAdminSocket(options: {
           if (!issued) throw new ImportFailure("ADMIN_UNAVAILABLE");
           log("info", "lan webui pairing code issued");
           return { ok: true, pairing: { code: issued.value, expiresAt: new Date(issued.expiresAt).toISOString() } };
+        }
+        if (request && typeof request === "object" && !Array.isArray(request) && Object.keys(request).length === 1
+          && "op" in request && request.op === "racp.issuePairingToken") {
+          if (!options.issuePairingToken) throw new ImportFailure("ADMIN_UNAVAILABLE");
+          const remotePairing = await options.issuePairingToken();
+          log("info", "remote host pairing token issued");
+          return { ok: true, remotePairing };
         }
         if (!request || typeof request !== "object" || Array.isArray(request) || Object.keys(request).some((key) => !["op", "payload"].includes(key))
           || !("op" in request) || request.op !== "providers.import" || !("payload" in request)) throw new ImportFailure("INVALID_REQUEST");
@@ -218,29 +229,48 @@ export async function sendAdminRequest(dataDir: string, input: ProviderImportPay
   }
 }
 
-/** CLI client for `webui.issueCode`: same path and ownership checks as provider import. */
+/** One small owner-only request; same path and ownership checks as provider import. */
+async function adminRequest(dataDir: string, op: string): Promise<unknown> {
+  for (const dir of [dataDir, join(dataDir, "pi-host")]) {
+    const stat = await lstat(dir);
+    if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0) throw new ImportFailure("ADMIN_UNAVAILABLE");
+  }
+  const path = adminSocketPath(dataDir);
+  await privateSocket(path);
+  const socket = createConnection(path);
+  socket.on("error", () => undefined);
+  const response = readCapped(socket, RESPONSE_MAX_BYTES, IMPORT_DEADLINE_MS);
+  socket.once("connect", () => socket.end(JSON.stringify({ op })));
+  try { return JSON.parse(await response); } finally { socket.destroy(); }
+}
+
+/** CLI client for `webui.issueCode`. */
 export async function requestWebUiCode(dataDir: string): Promise<WebUiPairing> {
   try {
-    for (const dir of [dataDir, join(dataDir, "pi-host")]) {
-      const stat = await lstat(dir);
-      if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0) throw new ImportFailure("ADMIN_UNAVAILABLE");
-    }
-    const path = adminSocketPath(dataDir);
-    await privateSocket(path);
-    const socket = createConnection(path);
-    socket.on("error", () => undefined);
-    const response = readCapped(socket, RESPONSE_MAX_BYTES, IMPORT_DEADLINE_MS);
-    socket.once("connect", () => socket.end(JSON.stringify({ op: "webui.issueCode" })));
-    try {
-      const raw: unknown = JSON.parse(await response);
-      if (raw && typeof raw === "object" && "ok" in raw && raw.ok === true && "pairing" in raw) {
-        const pairing = raw.pairing as Record<string, unknown> | null;
-        if (pairing && typeof pairing.code === "string" && /^[0-9]{6}$/.test(pairing.code) && typeof pairing.expiresAt === "string") {
-          return { code: pairing.code, expiresAt: pairing.expiresAt };
-        }
+    const raw = await adminRequest(dataDir, "webui.issueCode");
+    if (raw && typeof raw === "object" && "ok" in raw && raw.ok === true && "pairing" in raw) {
+      const pairing = raw.pairing as Record<string, unknown> | null;
+      if (pairing && typeof pairing.code === "string" && /^[0-9]{6}$/.test(pairing.code) && typeof pairing.expiresAt === "string") {
+        return { code: pairing.code, expiresAt: pairing.expiresAt };
       }
-      throw new ImportFailure("ADMIN_UNAVAILABLE");
-    } finally { socket.destroy(); }
+    }
+    throw new ImportFailure("ADMIN_UNAVAILABLE");
+  } catch (error) {
+    throw new ImportFailure(error instanceof ImportFailure ? error.code : "ADMIN_UNAVAILABLE");
+  }
+}
+
+/** CLI client for `racp.issuePairingToken`. */
+export async function requestRemotePairing(dataDir: string): Promise<RemotePairing> {
+  try {
+    const raw = await adminRequest(dataDir, "racp.issuePairingToken");
+    if (raw && typeof raw === "object" && "ok" in raw && raw.ok === true && "remotePairing" in raw) {
+      const pairing = raw.remotePairing as Record<string, unknown> | null;
+      if (pairing && typeof pairing.token === "string" && /^[A-Za-z0-9_.-]{16,256}$/.test(pairing.token) && typeof pairing.expiresAt === "string") {
+        return { token: pairing.token, expiresAt: pairing.expiresAt };
+      }
+    }
+    throw new ImportFailure("ADMIN_UNAVAILABLE");
   } catch (error) {
     throw new ImportFailure(error instanceof ImportFailure ? error.code : "ADMIN_UNAVAILABLE");
   }

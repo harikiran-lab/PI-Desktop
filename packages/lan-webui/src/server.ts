@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { isIP, type Socket } from "node:net";
-import type { LanDevice } from "@pi-desktop/shared";
+import { RACP_WS_PATH, type LanDevice } from "@pi-desktop/shared";
 import { isLanMultipartContentType, MAX_MULTIPART_BYTES, readLanAttachmentPrompt, readRequestBytes, UPLOAD_MESSAGE_ID } from "./multipart.js";
 import { LanError, type LanChange, type LanRequest } from "./ports.js";
 import type { LanSettingsHandler, LanTransport } from "./settings.js";
@@ -153,6 +153,14 @@ export function createLanServer(options: {
   acceptAddressHosts?: boolean;
   /** The browser Settings API (`/v1/settings/*`). Absent: no settings routes. */
   settings?: LanSettingsHandler;
+  /**
+   * Hand an RACP-WS upgrade on `/v1/racp/ws` to the Host, so a Desktop
+   * Remote Host can reach it through this port. Admitted only over a
+   * trusted `https://` origin (TLS proxy) or a loopback Host (SSH tunnel,
+   * local port mapping): the bearer token must never cross plain LAN HTTP
+   * (security §5.1). Absent: every upgrade is refused, as before.
+   */
+  racpUpgrade?: (request: IncomingMessage, socket: Socket, head: Buffer) => void;
 }) {
   const now = options.now ?? Date.now;
   const trusted = (options.trustedOrigins ?? []).map(parseLanTrustedOrigin);
@@ -425,6 +433,22 @@ export function createLanServer(options: {
     throw new LanError(404, "NOT_FOUND");
   }
 
+  function upgrade(request: IncomingMessage, socket: Socket, head: Buffer) {
+    const refuse = (status: number, reason: string) => {
+      socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    };
+    let path: string;
+    try {
+      path = new URL(request.url ?? "/", "http://localhost").pathname;
+    } catch {
+      return refuse(400, "Bad Request");
+    }
+    if (!options.racpUpgrade || path !== RACP_WS_PATH) return refuse(404, "Not Found");
+    if (!sameOrigin(request)) return refuse(403, "Forbidden");
+    if (transport(request) === "plain") return refuse(403, "Forbidden");
+    options.racpUpgrade(request, socket, head);
+  }
+
   return {
     async start(address: string, port: number): Promise<{ address: string; port: number }> {
       if (server) throw new LanError(409, "ALREADY_RUNNING");
@@ -440,6 +464,8 @@ export function createLanServer(options: {
           sendJson(response, safe.status, { code: safe.code }, canDrain ? {} : { Connection: "close" });
         });
       });
+      // Without a forwarder, Node keeps its default and drops every upgrade.
+      if (options.racpUpgrade) next.on("upgrade", (request: IncomingMessage, socket: Socket, head: Buffer) => upgrade(request, socket, head));
       next.headersTimeout = 15_000;
       next.requestTimeout = 60_000;
       next.on("connection", (socket) => {

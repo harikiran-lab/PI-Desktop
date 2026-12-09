@@ -30,6 +30,21 @@ async function main(): Promise<void> {
     }
     return;
   }
+  if (process.argv[2] === "remote-pair") {
+    const { requestRemotePairing } = await import("./admin-socket.js");
+    const { homedir } = await import("node:os");
+    const { join, resolve } = await import("node:path");
+    const rest = parseArgs(process.argv.slice(3));
+    const dataDir = resolve(String(rest["data-dir"] ?? process.env.PI_DESKTOP_DATA_DIR ?? join(homedir(), ".pi-desktop")));
+    try {
+      const pairing = await requestRemotePairing(dataDir);
+      process.stdout.write(`PI_HOST_PAIRING_TOKEN ${JSON.stringify(pairing)}\n`);
+    } catch (error) {
+      process.stdout.write(`PI_HOST_FAILED ${JSON.stringify({ code: (error as { code?: string }).code ?? "ADMIN_UNAVAILABLE" })}\n`);
+      process.exitCode = 1;
+    }
+    return;
+  }
   const args = parseArgs(process.argv.slice(2));
   if (args.help === true) {
     process.stdout.write(
@@ -37,6 +52,7 @@ async function main(): Promise<void> {
         "pi-host — headless PI Agent Host (RACP-WS on loopback)",
         "  provider-import          import selected providers from SSH stdin",
         "  webui-code [--data-dir]  print a fresh LAN WebUI pairing code from the running Host",
+        "  remote-pair [--data-dir] print a single-use pairing token for Desktop Remote Hosts",
         "",
         "  --data-dir <dir>          host data directory (default ~/.pi-desktop)",
         "  --port <n>                loopback port (default 0 = pick free)",
@@ -52,6 +68,7 @@ async function main(): Promise<void> {
         "  --webui-port <n>          WebUI port (default 8080)",
         "  --webui-origin <list>     extra browser origins by DNS name, comma-separated (reverse proxy, hostname)",
         "  --webui-settings off      hide the browser Settings pages (providers, agent behavior)",
+        "  --webui-remote-hosts off  refuse Desktop Remote Hosts on the WebUI port",
         "  --project <list>          project folders to register, comma-separated",
         "  --projects-root <dir>     register each direct subfolder as a project",
         "",

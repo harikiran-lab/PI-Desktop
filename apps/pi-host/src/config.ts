@@ -20,7 +20,7 @@ export type PiHostConfig = {
   browseRoot: string;
   logLevel: "info" | "warn" | "error";
   /** Opt-in LAN WebUI listener; browsers always pair with a one-time code. */
-  webui: { host: string; port: number; trustedOrigins: string[]; settings: boolean } | null;
+  webui: { host: string; port: number; trustedOrigins: string[]; settings: boolean; remoteHosts: boolean } | null;
   /** Project roots registered at start so the WebUI can list them. */
   projects: string[];
   /** Register every direct subdirectory of this folder as a project at start. */
@@ -136,5 +136,7 @@ function resolveWebUi(args: CliArgs, env: NodeJS.ProcessEnv): PiHostConfig["webu
     trustedOrigins: list(args["webui-origin"] ?? env.PI_HOST_WEBUI_ORIGINS),
     // Browser Settings are on unless the owner turns them off for this Host.
     settings: !off(args["webui-settings"] ?? env.PI_HOST_WEBUI_SETTINGS),
+    // Desktop Remote Hosts through the WebUI port (HTTPS or loopback only).
+    remoteHosts: !off(args["webui-remote-hosts"] ?? env.PI_HOST_WEBUI_REMOTE_HOSTS),
   };
 }
