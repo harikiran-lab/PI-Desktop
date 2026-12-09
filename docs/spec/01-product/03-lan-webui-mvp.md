@@ -443,7 +443,10 @@ for an always-on machine or container
   - **pairing** (default): every API call needs a paired device, exactly as
     on Desktop. The Host prints `PI_HOST_WEBUI_PAIRING_CODE {code,expiresAt}`
     on start; `pi-host webui-code` issues a fresh code through the owner-only
-    admin socket.
+    admin socket. pi-host marks the page with
+    `<meta name="pi-pairing" content="host-log">`, and the pairing screen then
+    points to the Host log and `pi-host webui-code` instead of Desktop's
+    Settings → System → LAN WebUI.
   - **password**, chosen when `PI_HOST_WEBUI_USERNAME` and
     `PI_HOST_WEBUI_PASSWORD` (or `PI_HOST_WEBUI_PASSWORD_FILE`) are set:
     the page shows a sign-in form with the app logo; `POST /login
