@@ -1,7 +1,47 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+/**
+ * How browsers sign in to the WebUI: one-time pairing codes (default), a
+ * username and password from the environment, or none at all for a Host that
+ * only an authenticating proxy (SSO) can reach.
+ */
+export type WebUiAuth = { mode: "pairing" } | { mode: "password"; username: string; password: string } | { mode: "open" };
+
+const MIN_PASSWORD_LENGTH = 8;
+
+function invalidAuth(message: string): never {
+  throw Object.assign(new Error(message), { errorCode: "INVALID_ARGUMENT" });
+}
+
+function resolveWebUiAuth(args: CliArgs, env: NodeJS.ProcessEnv): WebUiAuth {
+  const mode = String(args["webui-auth"] ?? env.PI_HOST_WEBUI_AUTH ?? "").trim().toLowerCase();
+  const username = String(args["webui-username"] ?? env.PI_HOST_WEBUI_USERNAME ?? "").trim();
+  const passwordFile = args["webui-password-file"] ?? env.PI_HOST_WEBUI_PASSWORD_FILE;
+  let password = env.PI_HOST_WEBUI_PASSWORD ?? "";
+  if (typeof passwordFile === "string" && passwordFile) {
+    try {
+      password = readFileSync(passwordFile, "utf8").replace(/\r?\n$/, "");
+    } catch {
+      invalidAuth("PI_HOST_WEBUI_PASSWORD_FILE is not readable");
+    }
+  }
+  if (off(mode) || mode === "none") return { mode: "open" };
+  if (mode && mode !== "pairing" && mode !== "password" && mode !== "on" && mode !== "true" && mode !== "1") {
+    invalidAuth(`invalid WebUI auth mode ${mode}; use pairing, password or off`);
+  }
+  if (mode === "pairing") return { mode: "pairing" };
+  if (!username && !password) {
+    if (mode === "password") invalidAuth("PI_HOST_WEBUI_USERNAME and PI_HOST_WEBUI_PASSWORD are required for password sign-in");
+    return { mode: "pairing" };
+  }
+  if (!username || !password) invalidAuth("set both PI_HOST_WEBUI_USERNAME and PI_HOST_WEBUI_PASSWORD (or PI_HOST_WEBUI_PASSWORD_FILE)");
+  if (password.length < MIN_PASSWORD_LENGTH) invalidAuth(`PI_HOST_WEBUI_PASSWORD must be at least ${MIN_PASSWORD_LENGTH} characters`);
+  if (username.length > 256 || password.length > 1024) invalidAuth("WebUI username or password is too long");
+  return { mode: "password", username, password };
+}
 
 export type PiHostConfig = {
   dataDir: string;
@@ -20,7 +60,7 @@ export type PiHostConfig = {
   browseRoot: string;
   logLevel: "info" | "warn" | "error";
   /** Opt-in LAN WebUI listener; browsers always pair with a one-time code. */
-  webui: { host: string; port: number; trustedOrigins: string[]; settings: boolean; remoteHosts: boolean } | null;
+  webui: { host: string; port: number; trustedOrigins: string[]; settings: boolean; remoteHosts: boolean; auth: WebUiAuth } | null;
   /** Project roots registered at start so the WebUI can list them. */
   projects: string[];
   /** Register every direct subdirectory of this folder as a project at start. */
@@ -138,5 +178,6 @@ function resolveWebUi(args: CliArgs, env: NodeJS.ProcessEnv): PiHostConfig["webu
     settings: !off(args["webui-settings"] ?? env.PI_HOST_WEBUI_SETTINGS),
     // Desktop Remote Hosts through the WebUI port (HTTPS or loopback only).
     remoteHosts: !off(args["webui-remote-hosts"] ?? env.PI_HOST_WEBUI_REMOTE_HOSTS),
+    auth: resolveWebUiAuth(args, env),
   };
 }

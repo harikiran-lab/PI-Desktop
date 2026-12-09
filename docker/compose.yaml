@@ -21,6 +21,11 @@ services:
       # Only for a hostname or an HTTPS reverse proxy (IP addresses and
       # localhost work without it), comma-separated: http://nas.local:8080
       PI_HOST_WEBUI_ORIGINS: ${PI_WEBUI_ORIGINS:-}
+      # Sign in with a username and password instead of pairing codes.
+      PI_HOST_WEBUI_USERNAME: ${PI_WEBUI_USERNAME:-}
+      PI_HOST_WEBUI_PASSWORD: ${PI_WEBUI_PASSWORD:-}
+      # off: no sign-in, ONLY behind an authenticating (SSO) proxy.
+      PI_HOST_WEBUI_AUTH: ${PI_WEBUI_AUTH:-}
       # Optional: configure providers and models at start instead of in Settings.
       # PI_HOST_PROVIDERS_FILE: /run/secrets/pi-providers
     # secrets:

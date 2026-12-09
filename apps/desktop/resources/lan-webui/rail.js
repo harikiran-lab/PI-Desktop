@@ -88,6 +88,7 @@
     const settingsLink = link("#/settings", "settings", [icon("settings", "sm"), el("span", { class: "rail-title", text: t("settingsView") })]);
     settingsLink.hidden = true;
     const device = el("span", { class: "rail-title" });
+    let signOut = null;
     const scrim = el("div", { class: "rail-scrim", "aria-hidden": "true", onclick: () => close() });
     root.setAttribute("aria-label", t("navigation"));
     root.replaceChildren(
@@ -109,7 +110,7 @@
         el("div", { class: "rail-device" }, [
           icon("pair", "sm"),
           device,
-          el("button", {
+          signOut = el("button", {
             type: "button", class: "icon-btn rail-signout", "aria-label": t("signOut"), "aria-haspopup": "dialog",
             onclick: (event) => deps.onSignOut(event.currentTarget),
           }, icon("logout", "sm")),
@@ -122,6 +123,8 @@
 
     function paint() {
       device.textContent = deps.device();
+      // Open access (behind an SSO proxy) has nothing to sign out of.
+      if (signOut) signOut.hidden = deps.canSignOut?.() === false;
       settingsLink.hidden = !deps.settings?.();
       if (data) {
         // Running work always stays listed; otherwise a short recent list.

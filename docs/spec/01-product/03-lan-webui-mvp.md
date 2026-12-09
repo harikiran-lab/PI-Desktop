@@ -439,14 +439,28 @@ for an always-on machine or container
 - Off unless `--webui` (`PI_HOST_WEBUI=1`). Binds `--webui-host`
   (`PI_HOST_WEBUI_BIND`, default `127.0.0.1`) and `--webui-port`
   (`PI_HOST_WEBUI_PORT`, default 8080).
-- Every API call needs a paired device, exactly as on Desktop; there is no
-  unauthenticated mode on any address. The Host prints
-  `PI_HOST_WEBUI_READY {origin,host,port}` and
-  `PI_HOST_WEBUI_PAIRING_CODE {code,expiresAt}` on start; `pi-host webui-code`
-  issues a fresh code through the owner-only admin socket. pi-host marks the
-  page with `<meta name="pi-pairing" content="host-log">`, and the pairing
-  screen then points to the Host log and `pi-host webui-code` instead of
-  Desktop's Settings → System → LAN WebUI.
+- Sign-in (`--webui-auth`, `PI_HOST_WEBUI_AUTH`):
+  - **pairing** (default): every API call needs a paired device, exactly as
+    on Desktop. The Host prints `PI_HOST_WEBUI_PAIRING_CODE {code,expiresAt}`
+    on start; `pi-host webui-code` issues a fresh code through the owner-only
+    admin socket. pi-host marks the page with
+    `<meta name="pi-pairing" content="host-log">`, and the pairing screen then
+    points to the Host log and `pi-host webui-code` instead of Desktop's
+    Settings → System → LAN WebUI.
+  - **password**, chosen when `PI_HOST_WEBUI_USERNAME` and
+    `PI_HOST_WEBUI_PASSWORD` (or `PI_HOST_WEBUI_PASSWORD_FILE`) are set:
+    the page shows a sign-in form with the app logo; `POST /login
+    {username,password,label}` issues the device cookie. Wrong credentials
+    answer `403 LOGIN_FAILED`; after 5 failures within a minute every login
+    answers `429 RATE_LIMITED` until the minute ends. A full device list
+    drops the least recently active sign-in. The password must be at least 8
+    characters, and one of the pair alone fails start-up.
+  - **off**: no sign-in; `/v1/me` answers every admitted request as one
+    shared device and sign-out is hidden. Only for a Host reachable solely
+    through an authenticating proxy (SSO); the Host logs a warning.
+  - `GET /auth` (no credentials) answers `{mode}` so the page picks the
+    screen; Desktop answers `404` and the page keeps pairing.
+  - `PI_HOST_WEBUI_READY {origin,host,port,auth}` reports the mode.
 - Besides the bound address, the Host answers any `Host` that is an IP
   literal or `localhost` with any port (`http://192.168.1.10:8080`,
   `http://localhost:8080`), so a port mapping needs no configuration. A
