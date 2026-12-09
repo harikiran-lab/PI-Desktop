@@ -29,27 +29,32 @@ UI.
    sidebar-backed organization store. Desktop behavior does not change.
 2. **`pi-host` gains an opt-in WebUI listener**: `--webui`, `--webui-host`,
    `--webui-port` (env `PI_HOST_WEBUI`, `PI_HOST_WEBUI_BIND`,
-   `PI_HOST_WEBUI_PORT`). Its `LanWorkspaceDeps` adapter calls host-core and
-   `RuntimeService` directly instead of Desktop IPC channels, and keeps the
-   project catalog in a pi-host-owned file under the data directory.
+   `PI_HOST_WEBUI_PORT`). Its `LanWorkspaceDeps` adapter calls host-core,
+   `RuntimeService` and the Agent Host directly instead of Desktop IPC
+   channels. Projects are ordinary host-core projects, registered at start
+   from `--project` / `--projects-root`; organization metadata stays in the
+   same file under the Host data directory that Desktop uses.
 3. **Pairing stays the one-time-code flow.** A headless host has no Settings
    screen, so the code is written to stdout as `PI_HOST_WEBUI_PAIRING_CODE`
-   and can be reissued through the existing admin socket
-   (`pi-host webui pair`). Devices, revoke and sign-out keep their current
+   and can be reissued through the existing owner-only admin socket
+   (`pi-host webui-code`). Devices, revoke and sign-out keep their current
    semantics and storage.
-4. **Authentication is never optional off loopback.** The listener refuses a
-   non-loopback bind unless pairing is active; there is no "open" mode. The
-   existing Host/Origin checks, CSRF token, CSP and cookie rules apply
-   unchanged. Behind a reverse proxy, `--webui-trusted-origin` adds allowed
-   origins and `--webui-base-path` sets a path prefix; nothing trusts
-   forwarded headers by default.
+4. **Authentication is never optional.** Every API call needs a paired
+   device on any address; there is no "open" mode. The existing Host/Origin
+   checks, CSRF token, CSP and cookie rules apply. For a port mapping or a
+   TLS reverse proxy, `--webui-origin` (`PI_HOST_WEBUI_ORIGINS`) lists extra
+   bare `http(s)://host[:port]` origins: a request is admitted only when its
+   `Host` names one of them and its `Origin`, when sent, equals it. An
+   `https` origin marks the cookie `Secure`. A wildcard bind needs at least
+   one such origin. Forwarded headers are never trusted. Path prefixes are
+   out of scope because the page uses root-relative URLs.
 5. **Remote principals keep the permission ceiling.** Every WebUI turn is
    admitted as a LAN principal, so host-core enforces the per-turn ceiling
    exactly as for Desktop-hosted LAN turns.
-6. **Providers are configured on the host.** pi-host reads an optional
-   pre-seeded provider file (`PI_HOST_PROVIDERS_FILE`) at start and accepts the
-   existing provider-import payload over the admin socket. Credentials stay in
-   host-core's store; they are never sent to the browser.
+6. **Providers are configured on the host** with the existing
+   `pi-host provider-import` payload over the admin socket (a container can
+   run it from a mounted file at start). Credentials stay in host-core's
+   store; they are never sent to the browser.
 
 ## Consequences
 
@@ -66,8 +71,7 @@ UI.
 
 1. Extract `packages/lan-webui` with Desktop as its only consumer; existing
    LAN WebUI tests and E2E pass unchanged.
-2. pi-host adapter, CLI flags, pairing output and loopback-only default; unit
-   tests and a headless E2E using a mock model.
-3. Non-loopback bind, trusted origins and base path; security review against
-   `05-security/02-remote-control-security.md`.
-4. Provider seeding; Docker image serves the WebUI by default.
+2. pi-host adapter, CLI flags, pairing output, trusted origins and project
+   registration; unit tests and a headless E2E using a mock model.
+3. Docker image that serves the WebUI by default, with provider import from a
+   mounted file, and a GHCR build workflow.
