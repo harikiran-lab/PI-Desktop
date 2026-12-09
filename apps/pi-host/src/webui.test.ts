@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { resolveConfig } from "./config.js";
 import { projectCandidates, registerProjects } from "./projects.js";
-import { loadWebUiAssets, resolveWebUiAssetsDir } from "./webui.js";
+import { HEADLESS_PAIRING_META, loadWebUiAssets, resolveWebUiAssetsDir } from "./webui.js";
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -84,6 +84,8 @@ describe("assets", () => {
     const dir = resolveWebUiAssetsDir([join(import.meta.dirname, "../dist-webui")]);
     const assets = await loadWebUiAssets(dir);
     expect(assets.get("/index.html")?.type).toMatch(/^text\/html/);
+    // The pairing screen points to the Host log, not Desktop Settings.
+    expect(String(assets.get("/index.html")?.body)).toContain(`${HEADLESS_PAIRING_META}\n  </head>`);
     expect(typeof assets.get("/app.js")?.body).toBe("string");
     expect(assets.get("/mascot-dark.gif")?.body).toBeInstanceOf(Buffer);
     expect(typeof assets.get("/settings.js")?.body).toBe("string");

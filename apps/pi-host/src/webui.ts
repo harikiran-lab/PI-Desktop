@@ -65,11 +65,22 @@ export function webUiAssetCandidates(root = dirname(fileURLToPath(import.meta.ur
 }
 
 /** Read every page asset once; a missing file fails startup instead of serving a broken page. */
+/**
+ * Marks the page as served by a headless Host, so the pairing screen points
+ * to the Host's log and `pi-host webui-code` instead of Desktop's Settings.
+ */
+export const HEADLESS_PAIRING_META = '<meta name="pi-pairing" content="host-log" />';
+
 export async function loadWebUiAssets(dir: string): Promise<ReadonlyMap<string, LanAsset>> {
   const assets = new Map<string, LanAsset>();
   for (const [name, type] of ASSET_TYPES) {
     const body = await readFile(join(dir, name));
-    assets.set(`/${name}`, { type, body: type.startsWith("image/") ? body : body.toString("utf8") });
+    let text = type.startsWith("image/") ? null : body.toString("utf8");
+    if (name === "index.html" && text !== null) {
+      if (!text.includes("</head>")) throw Object.assign(new Error("LAN WebUI index.html has no </head>"), { errorCode: "HOST_BOOTSTRAP_FAILED" });
+      text = text.replace("</head>", `    ${HEADLESS_PAIRING_META}\n  </head>`);
+    }
+    assets.set(`/${name}`, { type, body: text ?? body });
   }
   return assets;
 }

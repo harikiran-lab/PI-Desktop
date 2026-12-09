@@ -443,7 +443,10 @@ for an always-on machine or container
   unauthenticated mode on any address. The Host prints
   `PI_HOST_WEBUI_READY {origin,host,port}` and
   `PI_HOST_WEBUI_PAIRING_CODE {code,expiresAt}` on start; `pi-host webui-code`
-  issues a fresh code through the owner-only admin socket.
+  issues a fresh code through the owner-only admin socket. pi-host marks the
+  page with `<meta name="pi-pairing" content="host-log">`, and the pairing
+  screen then points to the Host log and `pi-host webui-code` instead of
+  Desktop's Settings → System → LAN WebUI.
 - Besides the bound address, the Host answers any `Host` that is an IP
   literal or `localhost` with any port (`http://192.168.1.10:8080`,
   `http://localhost:8080`), so a port mapping needs no configuration. A
