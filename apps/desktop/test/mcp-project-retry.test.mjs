@@ -7,8 +7,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { IPC } from "@pi-desktop/shared";
 register(new URL("./helpers/ts-import-hooks.mjs", import.meta.url));
-const { UserMcpRuntime } = await import("../electron/main/user-mcp.ts");
-const { McpServerClient } = await import("../electron/main/plugin-mcp.ts");
+const { UserMcpRuntime } = await import("@pi-desktop/host-runtime/mcp/user-mcp");
+const { McpServerClient } = await import("@pi-desktop/host-runtime/mcp/plugin-mcp");
 const { registerMcpIpc } = await import("../electron/main/ipc/mcp-ipc.ts");
 
 const SERVER = `

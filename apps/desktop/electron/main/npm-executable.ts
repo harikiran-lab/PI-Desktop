@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { accessSync, constants, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, extname, isAbsolute, join } from "node:path";
-import { mergePathParts, wellKnownUserBinDirs } from "./user-login-path";
+import { mergePathParts, wellKnownUserBinDirs } from "@pi-desktop/host-runtime/mcp/user-login-path";
 
 /** Injectable so installer tests never run npm. */
 export type DependencyCommandRunner = (

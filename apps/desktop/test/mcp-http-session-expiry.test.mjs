@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { McpServerClient, describeMcpContent } from "../electron/main/plugin-mcp.ts";
+import { McpServerClient, describeMcpContent } from "@pi-desktop/host-runtime/mcp/plugin-mcp";
 import { deferred, startSessionServer } from "./helpers/mcp-session-server.mjs";
 
 function createClient(t, fixture, options = {}) {

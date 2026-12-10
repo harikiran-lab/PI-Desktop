@@ -11,7 +11,7 @@ import type { PluginRuntime } from "../plugin-runtime";
 import type { PluginViewHost } from "../plugin-view-host";
 import type { ComposerSuggestionRelay } from "../services/composer-suggestion";
 import type { AppUpdaterController } from "../updater";
-import type { UserMcpRuntime } from "../user-mcp";
+import type { UserMcpRuntime } from "@pi-desktop/host-runtime/mcp/user-mcp";
 import type { McpControlServer } from "../mcp-control";
 import type { McpOAuthManager } from "../mcp-oauth";
 import { getActiveRemoteHostsBoot, setActiveRemoteHostsBoot } from "./remote-hosts";

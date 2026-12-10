@@ -11,7 +11,7 @@ import {
   isLoopbackHostname,
   LOOPBACK_REDIRECT_PORTLESS,
 } from "../electron/main/mcp-oauth.ts";
-import { UserMcpRuntime } from "../electron/main/user-mcp.ts";
+import { UserMcpRuntime } from "@pi-desktop/host-runtime/mcp/user-mcp";
 import { applyUserEndpointPolicyFromAppSettings } from "../electron/main/endpoint-policy.ts";
 
 /** Mirror `settings.networkPolicy` the way the app's settings write does. */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { McpCallRegistry } from "../electron/main/mcp-call-registry.ts";
+import { McpCallRegistry } from "@pi-desktop/host-runtime/mcp/mcp-call-registry";
 
 test("canceling one session leaves another MCP call active", async () => {
   const calls = new McpCallRegistry();

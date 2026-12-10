@@ -1,5 +1,5 @@
 import { userMcpToolName } from "@pi-desktop/plugin-sdk";
-import type { UserMcpRuntime } from "../user-mcp";
+import type { UserMcpRuntime } from "@pi-desktop/host-runtime/mcp/user-mcp";
 import { IPC, isActiveInProject, trustedExtensionCommandId, type ComposerCommand } from "@pi-desktop/shared";
 import { builtinSkills } from "../builtin-skills";
 import { builtinComposerCommands } from "../builtin-commands";

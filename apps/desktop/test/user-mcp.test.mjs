@@ -6,8 +6,8 @@ import { join } from "node:path";
 
 import { IPC } from "@pi-desktop/shared";
 
-import { UserMcpRuntime, configurationChanged } from "../electron/main/user-mcp.ts";
-import { McpServerClient } from "../electron/main/plugin-mcp.ts";
+import { UserMcpRuntime, configurationChanged } from "@pi-desktop/host-runtime/mcp/user-mcp";
+import { McpServerClient } from "@pi-desktop/host-runtime/mcp/plugin-mcp";
 import { registerMcpIpc } from "../electron/main/ipc/mcp-ipc.ts";
 import { deferred, startSessionServer } from "./helpers/mcp-session-server.mjs";
 
