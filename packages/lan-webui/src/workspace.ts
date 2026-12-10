@@ -8,6 +8,8 @@ import {
   type AgentEventEnvelope,
   type AgentPromptAttachment,
   type LanConversation,
+  type LanActivity,
+  type LanErrorSummary,
   type LanMessage,
   type LanModelCatalog,
   type LanPage,
@@ -63,7 +65,7 @@ type HostSession = {
   remoteWorkspace?: unknown;
   updatedAt?: string;
 };
-type HostMessage = { id: string; role: string; content?: unknown; toolName?: string; parentToolCallId?: string; attachments?: unknown };
+type HostMessage = { id: string; role: string; content?: unknown; toolName?: string; parentToolCallId?: string; attachments?: unknown; status?: unknown; error?: unknown };
 type HostDetail = HostSession & { messages?: HostMessage[]; messageStart?: number; hasMoreBefore?: boolean };
 
 const PAGE = 50;
@@ -76,6 +78,28 @@ const MAX_NAME = 120;
 const revision = (...parts: unknown[]) =>
   createHash("sha1").update(JSON.stringify(parts)).digest("base64url").slice(0, 12);
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
+const MAX_ERROR_TEXT = 600;
+
+/** A failure's code and bounded message only: details can carry request sizes, routes and headers. */
+function errorSummary(value: unknown): LanErrorSummary | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const { code, message } = value as { code?: unknown; message?: unknown };
+  if (typeof code !== "string" || !code) return undefined;
+  return { code: clip(code, 80), message: clip(typeof message === "string" ? message : "", MAX_ERROR_TEXT) };
+}
+
+/** The retry wait of a `status` event, the one quiet phase the page explains. */
+function retryActivity(status: unknown): LanActivity | null {
+  const activity = (status as { activity?: { phase?: unknown; attempt?: unknown; retryDelayMs?: unknown; error?: unknown } } | null)?.activity;
+  if (activity?.phase !== "retrying") return null;
+  const error = errorSummary(activity.error);
+  return {
+    phase: "retrying",
+    attempt: typeof activity.attempt === "number" ? activity.attempt : 1,
+    ...(typeof activity.retryDelayMs === "number" ? { retryDelayMs: activity.retryDelayMs } : {}),
+    ...(error ? { error } : {}),
+  };
+}
 
 function stringField(body: Record<string, unknown>, key: string): string | undefined {
   const value = body[key];
@@ -98,6 +122,8 @@ function oneOrganizeField(body: Record<string, unknown>): ["name", string] | ["p
 
 export function createLanWorkspace(deps: LanWorkspaceDeps) {
   const live = new Map<string, string>();
+  /** The latest provider retry wait of each active turn, from `status` events. */
+  const retrying = new Map<string, LanActivity>();
   /** Sends past their archive check whose turn the Agent Host has not yet admitted. */
   const admitting = new Map<string, number>();
   /**
@@ -309,7 +335,8 @@ export function createLanWorkspace(deps: LanWorkspaceDeps) {
     const text = typeof message.content === "string" ? message.content : "";
     if (message.role === "user" || message.role === "assistant") {
       const attachments = projectLanAttachments(message.attachments);
-      return { id: message.id, role: message.role, text: clip(text, MAX_TEXT), ...(attachments.length ? { attachments } : {}) };
+      const error = message.role === "assistant" ? errorSummary(message.error) : undefined;
+      return { id: message.id, role: message.role, text: clip(text, MAX_TEXT), ...(attachments.length ? { attachments } : {}), ...(error ? { error } : {}) };
     }
     if (message.role === "tool") {
       const label = message.toolName ? `${message.toolName}` : "";
@@ -352,6 +379,7 @@ export function createLanWorkspace(deps: LanWorkspaceDeps) {
       session: { ...view, status: waiting ? "waiting" : view.status },
       messages,
       liveText: live.get(sessionId) ?? null,
+      activity: retrying.get(sessionId) ?? null,
       activeTurnId: deps.activeTurns.get(sessionId) ?? null,
       waiting,
       toolApproval: runtime === deps.getBridge() ? toolApprovalFor(request, local, runtime, pending.permissions) : null,
@@ -687,7 +715,10 @@ export function createLanWorkspace(deps: LanWorkspaceDeps) {
       const { sessionId, event } = envelope;
       switch (event.type) {
         case "message_start":
-          if (event.message.role === "assistant") live.set(sessionId, "");
+          if (event.message.role === "assistant") {
+            live.set(sessionId, "");
+            retrying.delete(sessionId);
+          }
           break;
         case "message_update": {
           if (event.message.role !== "assistant") break;
@@ -704,17 +735,23 @@ export function createLanWorkspace(deps: LanWorkspaceDeps) {
           break;
         case "agent_end":
           live.delete(sessionId);
+          retrying.delete(sessionId);
           if (webTurnSessions.has(sessionId)) {
             if (!hasQueuedTurns(sessionId)) webTurnSessions.delete(sessionId);
             deps.notifyDesktop(sessionId);
           }
           break;
+        case "status": {
+          const activity = retryActivity(event.status);
+          if (activity) retrying.set(sessionId, activity);
+          else retrying.delete(sessionId);
+          break;
+        }
         case "tool_start":
         case "tool_end":
         case "tool_permission_request":
         case "asktool_request":
         case "agent_start":
-        case "status":
         case "user_message_persisted":
           break;
         default:
@@ -728,6 +765,7 @@ export function createLanWorkspace(deps: LanWorkspaceDeps) {
       timers.clear();
       listeners.clear();
       live.clear();
+      retrying.clear();
       webTurnSessions.clear();
     },
   };
