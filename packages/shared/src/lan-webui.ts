@@ -46,11 +46,25 @@ export interface LanAttachmentSummary {
   name: string;
   size?: number;
 }
+/** A provider or runtime failure, reduced to its code and a bounded message. */
+export interface LanErrorSummary {
+  code: string;
+  message: string;
+}
 export interface LanMessage {
   id: string;
   role: "user" | "assistant" | "tool";
   text: string;
   attachments?: LanAttachmentSummary[];
+  /** The failure that ended this assistant reply. Older hosts omit it. */
+  error?: LanErrorSummary;
+}
+/** Why an active turn is quiet: the runtime is waiting to retry the provider. */
+export interface LanActivity {
+  phase: "retrying";
+  attempt: number;
+  retryDelayMs?: number;
+  error?: LanErrorSummary;
 }
 /** A minimal projection: no tool arguments or native paths are sent to the browser. */
 export interface LanToolApproval {
@@ -67,6 +81,8 @@ export interface LanConversation {
   waiting: "approval" | "input" | null;
   /** A live tool request this device may decide. Older Desktop builds omit it. */
   toolApproval?: LanToolApproval | null;
+  /** Set while the active turn waits to retry a failed provider request. Older hosts omit it. */
+  activity?: LanActivity | null;
   queue: Array<{ id: string; text: string; attachments?: LanAttachmentSummary[] }>;
   modelLabel: string | null;
   /** Whether the session is eligible for model changes when idle. */

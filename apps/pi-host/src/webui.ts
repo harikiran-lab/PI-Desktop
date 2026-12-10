@@ -75,6 +75,8 @@ export function webUiAssetCandidates(root = dirname(fileURLToPath(import.meta.ur
  * to the Host's log and `pi-host webui-code` instead of Desktop's Settings.
  */
 export const HEADLESS_PAIRING_META = '<meta name="pi-pairing" content="host-log" />';
+/** The PI logo as the tab icon; browsers that still ask for /favicon.ico get the same file. */
+export const HEADLESS_ICON_LINK = '<link rel="icon" type="image/png" href="/logo.png" />';
 
 export async function loadWebUiAssets(dir: string): Promise<ReadonlyMap<string, LanAsset>> {
   const assets = new Map<string, LanAsset>();
@@ -83,10 +85,12 @@ export async function loadWebUiAssets(dir: string): Promise<ReadonlyMap<string, 
     let text = type.startsWith("image/") ? null : body.toString("utf8");
     if (name === "index.html" && text !== null) {
       if (!text.includes("</head>")) throw Object.assign(new Error("LAN WebUI index.html has no </head>"), { errorCode: "HOST_BOOTSTRAP_FAILED" });
-      text = text.replace("</head>", `    ${HEADLESS_PAIRING_META}\n  </head>`);
+      text = text.replace("</head>", `    ${HEADLESS_PAIRING_META}\n    ${HEADLESS_ICON_LINK}\n  </head>`);
     }
     assets.set(`/${name}`, { type, body: text ?? body });
   }
+  const logo = assets.get("/logo.png");
+  if (logo) assets.set("/favicon.ico", logo);
   return assets;
 }
 

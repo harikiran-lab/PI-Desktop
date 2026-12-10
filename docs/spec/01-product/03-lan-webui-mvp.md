@@ -127,6 +127,13 @@ invalidate stale rows and deep links; do not redirect to a different session.
   user/assistant text, safe Markdown, code and bounded tool summaries in order.
   Files and images in history are non-executable filename and size chips;
   do not fetch embedded remote images or open local files from transcript text.
+- Provider failures are visible. While the active turn waits to retry a failed
+  model request, the conversation reports `activity: { phase: "retrying",
+  attempt, retryDelayMs?, error?: { code, message } }` and the page shows the
+  attempt and the provider's message. An assistant reply that ended in an error
+  carries `error: { code, message }` (message bounded to 600 characters; error
+  details such as routes, sizes and endpoints are never sent) and the page
+  shows it under the reply instead of an empty bubble.
 - Send text or attachments once, show admission/queued status separately from streaming, and
   reconcile optimistic text with the Host record. When busy, expose a distinct
   **Queue message** action if offered; otherwise keep the draft and say busy.
@@ -436,6 +443,8 @@ The same WebUI can be served by the headless `pi-host`, with no Electron app,
 for an always-on machine or container
 ([ADR headless-lan-webui](../../adr/headless-lan-webui.md)):
 
+- The page uses the PI logo as its tab icon (`/logo.png`, also served as
+  `/favicon.ico`).
 - Off unless `--webui` (`PI_HOST_WEBUI=1`). Binds `--webui-host`
   (`PI_HOST_WEBUI_BIND`, default `127.0.0.1`) and `--webui-port`
   (`PI_HOST_WEBUI_PORT`, default 8080).

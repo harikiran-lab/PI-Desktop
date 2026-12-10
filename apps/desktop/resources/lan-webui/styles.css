@@ -864,6 +864,23 @@ main:has(> .fab)::after {
 .msg.assistant {
   align-self: stretch;
 }
+.msg-error {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--ds-tool-row-bg);
+  color: var(--ds-text-secondary);
+  font-size: var(--text-md-plus);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+.msg-error-title {
+  color: var(--ds-error);
+  font-weight: var(--font-weight-medium);
+}
 .msg.tool {
   display: inline-flex;
   align-items: center;

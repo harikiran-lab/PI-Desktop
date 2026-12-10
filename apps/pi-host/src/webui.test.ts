@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { resolveConfig } from "./config.js";
 import { projectCandidates, registerProjects } from "./projects.js";
-import { HEADLESS_PAIRING_META, loadWebUiAssets, resolveWebUiAssetsDir, webUiAccess } from "./webui.js";
+import { HEADLESS_ICON_LINK, HEADLESS_PAIRING_META, loadWebUiAssets, resolveWebUiAssetsDir, webUiAccess } from "./webui.js";
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -114,11 +114,12 @@ describe("assets", () => {
     const assets = await loadWebUiAssets(dir);
     expect(assets.get("/index.html")?.type).toMatch(/^text\/html/);
     // The pairing screen points to the Host log, not Desktop Settings.
-    expect(String(assets.get("/index.html")?.body)).toContain(`${HEADLESS_PAIRING_META}\n  </head>`);
+    expect(String(assets.get("/index.html")?.body)).toContain(`${HEADLESS_PAIRING_META}\n    ${HEADLESS_ICON_LINK}\n  </head>`);
+    expect(assets.get("/favicon.ico")).toBe(assets.get("/logo.png"));
     expect(typeof assets.get("/app.js")?.body).toBe("string");
     expect(assets.get("/mascot-dark.gif")?.body).toBeInstanceOf(Buffer);
     expect(typeof assets.get("/settings.js")?.body).toBe("string");
-    expect(assets.size).toBe(17);
+    expect(assets.size).toBe(18);
     expect(assets.get("/logo.png")?.body).toBeInstanceOf(Buffer);
     expect(typeof assets.get("/settings-agents.js")?.body).toBe("string");
   });

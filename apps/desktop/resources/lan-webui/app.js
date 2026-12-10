@@ -693,7 +693,14 @@
     const classes = ["msg", role, extraClass].filter(Boolean).join(" ");
     const label = el("span", { class: "sr-only", text: `${t(roleLabel[role])}: ` });
     const files = attachmentChips(item.attachments, t);
-    if (role === "assistant") return el("div", { class: `${classes} md` }, [label, window.LanMarkdown.render(item.text, markdownOptions), files]);
+    if (role === "assistant") {
+      // A reply the provider failed carries its error; without it an empty reply looks like silence.
+      const failure = item.error ? el("p", { class: "msg-error", role: "note" }, [
+        el("span", { class: "msg-error-title", text: t("replyFailed") }),
+        el("span", { text: [item.error.message, `(${item.error.code})`].filter(Boolean).join(" ") }),
+      ]) : null;
+      return el("div", { class: `${classes} md` }, [label, item.text ? window.LanMarkdown.render(item.text, markdownOptions) : null, failure, files]);
+    }
     if (role === "tool") return el("div", { class: classes }, [label, icon("tool", "sm"), el("span", { text: item.text })]);
     return el("div", { class: classes }, [label, document.createTextNode(item.text), files]);
   }
@@ -898,6 +905,13 @@
     if (conversation.toolApproval) notices.push(toolApprovalCard(sessionId, conversation.toolApproval));
     else if (conversation.waiting === "approval") notices.push(notice({ dot: "waiting", text: t("waitingApproval") }));
     if (conversation.waiting === "input") notices.push(notice({ dot: "waiting", text: t("waitingInput") }));
+    const retry = running && conversation.activity?.phase === "retrying" ? conversation.activity : null;
+    if (retry) {
+      notices.push(notice({
+        dot: "offline",
+        text: t(retry.error?.message ? "retryingError" : "retrying", { attempt: retry.attempt, message: retry.error?.message ?? "" }),
+      }));
+    }
     // Name the record that must be restored; a parent archive is not the
     // session's own flag, and restoring the project leaves that flag alone.
     if (session.projectArchived) {
