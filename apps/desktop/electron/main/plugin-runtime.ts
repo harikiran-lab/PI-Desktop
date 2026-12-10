@@ -117,7 +117,7 @@ import {
   resolveRealPathWithinRoot,
   resolveWithinRoot,
 } from "@pi-desktop/host-runtime";
-import { pluginChildEnv } from "./child-process-env";
+import { pluginChildEnv } from "@pi-desktop/host-runtime/mcp/child-process-env";
 import {
   readThemeAssetBytes,
   resolveAbsoluteThemeAssetPath,
@@ -125,10 +125,10 @@ import {
   themeAssetGroupWithinBudget,
 } from "./plugin-theme-assets.js";
 import { desktopDataDir } from "./data-paths";
-import { McpServerClient, type McpServerClientOptions } from "./plugin-mcp";
+import { McpServerClient, type McpServerClientOptions } from "@pi-desktop/host-runtime/mcp/plugin-mcp";
 import { PluginToolInvocations, type PluginToolInvocation } from "./plugin-tool-invocations";
 import { pluginWorkspaceForCall, pluginWorkspacePath } from "./plugin-workspace-context";
-import { McpCallRegistry } from "./mcp-call-registry";
+import { McpCallRegistry } from "@pi-desktop/host-runtime/mcp/mcp-call-registry";
 import {
   RendererCallRelay,
   rendererDescriptorFor,

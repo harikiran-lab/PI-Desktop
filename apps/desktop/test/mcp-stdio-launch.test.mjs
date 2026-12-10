@@ -7,8 +7,8 @@ import {
   discoverNodeExecutable,
   quoteWindowsCmdArg,
   resolveMcpStdioLaunch,
-} from "../electron/main/mcp-stdio-launch.ts";
-import { mcpProcessEnv } from "../electron/main/plugin-mcp.ts";
+} from "@pi-desktop/host-runtime/mcp/mcp-stdio-launch";
+import { mcpProcessEnv } from "@pi-desktop/host-runtime/mcp/plugin-mcp";
 import { mcpStdioLauncherChoice } from "../src/components/extensions/mcp-stdio-launcher.ts";
 
 const win = path.win32;

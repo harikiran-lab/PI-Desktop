@@ -1,4 +1,4 @@
-import type { JsonRpcMessage, McpTransport, McpTransportHandlers } from "./plugin-mcp.ts";
+import type { JsonRpcMessage, McpTransport, McpTransportHandlers } from "./plugin-mcp.js";
 
 /**
  * Client side of the MCP 2024-11-05 HTTP+SSE transport.

@@ -6,9 +6,9 @@ import {
   type McpServerStatus,
 } from "@pi-desktop/shared";
 import { userMcpToolName } from "@pi-desktop/plugin-sdk";
-import type { McpServerClient, McpTool } from "./plugin-mcp";
-import { McpCallRegistry } from "./mcp-call-registry.ts";
-import { McpHttpSessionExpiredError } from "./mcp-http-transport.ts";
+import type { McpServerClient, McpTool } from "./plugin-mcp.js";
+import { McpCallRegistry } from "./mcp-call-registry.js";
+import { McpHttpSessionExpiredError } from "./mcp-http-transport.js";
 
 /**
  * MCP servers the user configured directly, with no plugin around them.

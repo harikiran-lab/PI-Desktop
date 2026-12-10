@@ -2,7 +2,7 @@ import { IPC, parseMcpImport, type ActivationScope, type AgentCapabilityMove, ty
 import type { McpOAuthManager } from "../mcp-oauth";
 import type { HostProcess } from "../host-process";
 import type { McpRegistrySearchResult } from "../mcp-registry-catalog";
-import type { UserMcpRuntime } from "../user-mcp";
+import type { UserMcpRuntime } from "@pi-desktop/host-runtime/mcp/user-mcp";
 import type { IpcRegistrar } from "./types";
 
 export type McpIpcDependencies = {

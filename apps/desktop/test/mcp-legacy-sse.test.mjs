@@ -5,7 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { McpServerClient, describeMcpContent } from "../electron/main/plugin-mcp.ts";
+import { McpServerClient, describeMcpContent } from "@pi-desktop/host-runtime/mcp/plugin-mcp";
 
 /**
  * An MCP server that only speaks the 2024-11-05 HTTP+SSE transport (issue

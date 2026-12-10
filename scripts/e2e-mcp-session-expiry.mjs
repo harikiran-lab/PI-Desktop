@@ -9,8 +9,8 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { UserMcpRuntime } from "../apps/desktop/electron/main/user-mcp.ts";
-import { McpServerClient, describeMcpContent } from "../apps/desktop/electron/main/plugin-mcp.ts";
+import { UserMcpRuntime } from "@pi-desktop/host-runtime/mcp/user-mcp";
+import { McpServerClient, describeMcpContent } from "@pi-desktop/host-runtime/mcp/plugin-mcp";
 import { startSessionServer } from "../apps/desktop/test/helpers/mcp-session-server.mjs";
 import { Host, resolveHostBinary } from "./e2e/host.mjs";
 

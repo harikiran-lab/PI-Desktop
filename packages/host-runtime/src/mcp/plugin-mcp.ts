@@ -1,15 +1,15 @@
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { isAbsolute, resolve, sep } from "node:path";
 import type { PluginMcpServerContrib } from "@pi-desktop/plugin-sdk";
-import { minimalChildEnv } from "./child-process-env.ts";
-import { createHttpTransport, McpHttpSessionExpiredError } from "./mcp-http-transport.ts";
-import { createHttpTransportWithLegacyFallback } from "./mcp-legacy-sse.ts";
+import { minimalChildEnv } from "./child-process-env.js";
+import { createHttpTransport, McpHttpSessionExpiredError } from "./mcp-http-transport.js";
+import { createHttpTransportWithLegacyFallback } from "./mcp-legacy-sse.js";
 import {
   MCP_STDIO_HOST_ENV_KEYS,
   decodeMcpStderr,
   resolveMcpStdioLaunch,
-} from "./mcp-stdio-launch.ts";
-import { userLookupPath } from "./user-login-path.ts";
+} from "./mcp-stdio-launch.js";
+import { userLookupPath } from "./user-login-path.js";
 
 /** MCP revision we advertise during the handshake. */
 export const MCP_PROTOCOL_VERSION = "2025-06-18";

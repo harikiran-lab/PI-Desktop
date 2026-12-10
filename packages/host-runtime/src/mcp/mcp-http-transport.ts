@@ -1,4 +1,4 @@
-import type { JsonRpcMessage, McpTransport, McpTransportHandlers } from "./plugin-mcp.ts";
+import type { JsonRpcMessage, McpTransport, McpTransportHandlers } from "./plugin-mcp.js";
 
 /** Keep redirects and remote response bodies bounded independently of timeouts. */
 const MAX_MCP_REDIRECTS = 5;

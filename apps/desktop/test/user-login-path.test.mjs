@@ -6,7 +6,7 @@ import {
   probedLoginPath,
   resetUserLoginPathCacheForTests,
   userLookupPath,
-} from "../electron/main/user-login-path.ts";
+} from "@pi-desktop/host-runtime/mcp/user-login-path";
 
 test("mergePathParts keeps first-seen order and drops empties", () => {
   assert.equal(

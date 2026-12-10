@@ -37,13 +37,13 @@ import { createSpeechService } from "./speech-service";
 import { PluginShortcutRegistry } from "../plugin-shortcut-registry";
 import { PluginWebSocketRegistry } from "../plugin-websocket";
 import { hostGlobalShortcutBindings } from "../bootstrap/launcher";
-import { UserMcpRuntime } from "../user-mcp";
+import { UserMcpRuntime } from "@pi-desktop/host-runtime/mcp/user-mcp";
 import {
   MCP_CALL_TIMEOUT_MS,
   MCP_CONNECT_TIMEOUT_MS,
   MCP_TOOL_DISCOVERY_TIMEOUT_MS,
   McpServerClient,
-} from "../plugin-mcp";
+} from "@pi-desktop/host-runtime/mcp/plugin-mcp";
 import { McpOAuthManager } from "../mcp-oauth";
 import { PluginPanelHost } from "../plugin-panel-host";
 import { PluginViewHost } from "../plugin-view-host";

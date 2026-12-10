@@ -237,7 +237,7 @@ test("a removed tool fails before opening a turn even while its server is ready"
 });
 
 test("cold composer discovery connects enabled MCP servers before the first prompt", async () => {
-  const { UserMcpRuntime } = await import("../electron/main/user-mcp.ts");
+  const { UserMcpRuntime } = await import("@pi-desktop/host-runtime/mcp/user-mcp");
   let connected = false;
   let calls = 0;
   const tools = [{ name: "search", inputSchema: { type: "object", properties: {} } }];

@@ -508,6 +508,9 @@ importers:
       '@pi-desktop/agent-runtime':
         specifier: workspace:*
         version: link:../agent-runtime
+      '@pi-desktop/plugin-sdk':
+        specifier: workspace:*
+        version: link:../plugin-sdk
       '@pi-desktop/shared':
         specifier: workspace:*
         version: link:../shared

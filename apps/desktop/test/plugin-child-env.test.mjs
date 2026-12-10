@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { minimalChildEnv, pluginChildEnv } from "../electron/main/child-process-env.ts";
-import { mcpProcessEnv } from "../electron/main/plugin-mcp.ts";
+import { minimalChildEnv, pluginChildEnv } from "@pi-desktop/host-runtime/mcp/child-process-env";
+import { mcpProcessEnv } from "@pi-desktop/host-runtime/mcp/plugin-mcp";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = join(here, "..");
@@ -110,8 +110,8 @@ test("a stdio MCP server gets the same identity, and declared values still win",
 
 test("both plugin child environments are built from the one allowlist", () => {
   const runtimeSrc = readFileSync(join(desktopRoot, "electron/main/plugin-runtime.ts"), "utf8");
-  const mcpSrc = readFileSync(join(desktopRoot, "electron/main/plugin-mcp.ts"), "utf8");
-  const envSrc = readFileSync(join(desktopRoot, "electron/main/child-process-env.ts"), "utf8");
+  const mcpSrc = readFileSync(join(desktopRoot, "../../packages/host-runtime/src/mcp/plugin-mcp.ts"), "utf8");
+  const envSrc = readFileSync(join(desktopRoot, "../../packages/host-runtime/src/mcp/child-process-env.ts"), "utf8");
   assert.match(runtimeSrc, /const env = pluginChildEnv\(pluginId, pluginPath, app\.isPackaged \? process\.resourcesPath : undefined\)/);
   assert.match(runtimeSrc, /utilityProcess\.fork\(entry, \[\], \{[\s\S]*?\n    env,/);
   assert.match(mcpSrc, /minimalChildEnv\(\)/);

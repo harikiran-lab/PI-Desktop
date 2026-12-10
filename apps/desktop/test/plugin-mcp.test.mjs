@@ -12,7 +12,7 @@ import {
   describeMcpContent,
   mcpProcessEnv,
   resolveMcpCommand,
-} from "../electron/main/plugin-mcp.ts";
+} from "@pi-desktop/host-runtime/mcp/plugin-mcp";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = join(here, "..");
@@ -744,8 +744,8 @@ test("the stdio environment carries no host secrets", () => {
 });
 
 test("stdio PATH uses the login-shell lookup and names a missing command", () => {
-  const src = readFileSync(join(desktopRoot, "electron/main/plugin-mcp.ts"), "utf8");
-  assert.match(src, /import \{ userLookupPath \} from "\.\/user-login-path\.ts"/);
+  const src = readFileSync(join(desktopRoot, "../../packages/host-runtime/src/mcp/plugin-mcp.ts"), "utf8");
+  assert.match(src, /import \{ userLookupPath \} from "\.\/user-login-path\.js"/);
   assert.match(src, /userLookupPath\(process\.env\.PATH/);
   assert.match(src, /command not found: \$\{options\.command\}/);
 });

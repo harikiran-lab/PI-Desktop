@@ -5,8 +5,8 @@
  */
 import { register } from "node:module";
 register(new URL("../apps/desktop/test/helpers/ts-import-hooks.mjs", import.meta.url));
-const { UserMcpRuntime } = await import("../apps/desktop/electron/main/user-mcp.ts");
-const { McpServerClient } = await import("../apps/desktop/electron/main/plugin-mcp.ts");
+const { UserMcpRuntime } = await import("@pi-desktop/host-runtime/mcp/user-mcp");
+const { McpServerClient } = await import("@pi-desktop/host-runtime/mcp/plugin-mcp");
 const { createComposerCommandService } = await import("../apps/desktop/electron/main/ipc/composer-ipc.ts");
 const { expandMcpInvocation } = await import("../apps/desktop/electron/main/composer-mcp.ts");
 import assert from "node:assert/strict";

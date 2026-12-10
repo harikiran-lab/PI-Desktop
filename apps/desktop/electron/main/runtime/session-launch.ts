@@ -46,7 +46,7 @@ import { OAUTH_AUTH_KIND, type VendorOAuth } from "../oauth";
 import type { PluginRuntime } from "../plugin-runtime";
 import { loadRemoteWorkspaceInstructions } from "../remote/remote-workspace-instructions.js";
 import type { LoadedSkillDocument } from "../skill-document";
-import type { UserMcpRuntime } from "../user-mcp";
+import type { UserMcpRuntime } from "@pi-desktop/host-runtime/mcp/user-mcp";
 import type { RuntimeState } from "./context";
 import type { RuntimeProvider } from "./provider-catalog";
 
